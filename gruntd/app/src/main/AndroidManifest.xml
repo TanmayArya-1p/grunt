@@ -1,11 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Per-assertion biometric approval. The phone is the only policy holder. -->
+    <!-- Per-assertion biometric approval, when auto-approve is off. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <!-- The authenticator listens on the tailnet interface. -->
     <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Keeps the authenticator reachable while the app is not on screen. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Not required on this device, but declaring it is what lets the app ask
          for StrongBox on hardware that has one. The target phone does not, and
@@ -13,24 +18,25 @@
     <uses-feature
         android:name="android.hardware.strongbox_keystore"
         android:required="false" />
-    <uses-feature
-        android:name="android.hardware.fingerprint"
-        android:required="true" />
 
     <application
-        android:label="gruntd"
+        android:label="grunt"
         android:allowBackup="false"
         android:supportsRtl="true"
         android:theme="@style/Theme.Gruntd">
 
-        <!-- MainActivity starts the gRPC server in-process on launch and hosts
-             the biometric prompt, which is why it is a FragmentActivity.
-             Exported=true so the launcher can start it; the transport itself is
-             what needs protecting, and that is not exported. -->
+        <!-- Owns the gRPC server and the CTAP2 core, so they survive the
+             activity being backgrounded. -->
+        <service
+            android:name=".AuthenticatorService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTask">
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

@@ -764,3 +764,64 @@ GRUNT_PHONE_ENDPOINT=http://127.0.0.1:50051 sudo -E ./target/debug/grunt
 
 The mock answers `getInfo` and refuses everything else. A real `gruntd` is what
 replaces it.
+
+## The app UI (2027-01-01)
+
+The app now has a real interface rather than a status line. Chirpy throughout,
+with the shell, palette and type scale from the design library's
+`chirpy/tokens.css`.
+
+| Screen | What it does |
+| --- | --- |
+| Devices | Add a PC by address, check reachability, remove |
+| Credentials | Every passkey stored, with its key alias and sign count |
+| Activity | Approval decisions, newest first, in memory only |
+| Settings | Theme, connection, approval window, the auto-approve warning |
+
+### The connection check is a TCP connect, not a ping
+
+`ConnectionChecker` completes a TCP handshake against the port `grunt`
+listens on. An ICMP ping would prove the host is up but not that the daemon is
+running, and "the address is right but nothing is listening" is the failure a
+user actually hits. The reason is reported in words: `connection refused (is
+grunt running?)` rather than `unreachable`.
+
+### Auto-approve is on, and says so
+
+`AutoApproveGate` grants every signature without a prompt, because nobody is
+holding the phone. It **removes R2**. The settings screen carries a warning,
+and every other screen shows a persistent banner, so it cannot be forgotten.
+
+Two things follow, and they must stay in step:
+
+- `AuthenticatorService` picks the gate and the key policy together. An
+  auto-approving gate with auth-required keys would fail every signature with
+  `KEY_USER_NOT_AUTHENTICATED`; the keys are created with
+  `setUserAuthenticationRequired(false)` to match.
+- Turning auto-approve off restores `DenyAllApprovalGate`, not a prompt: the
+  service has no `FragmentActivity`, and `BiometricPrompt` needs one. The
+  hardware still enforces the fingerprint because the keys demand it.
+  `BiometricApprovalGate` is the implementation for when the prompt is driven
+  from an activity again.
+
+### The server runs in a foreground service
+
+`AuthenticatorService` owns the gRPC server and the CTAP2 core, with a
+persistent notification. Android suspends backgrounded apps, which would make
+the phone unreachable exactly when it is in a pocket, which is when a passkey
+is needed. `START_STICKY` so it comes back if killed for memory.
+
+### The approval cache, and why it is the boring version
+
+`ApprovalCache` amortises the gesture: one approval per site, wall-clock
+window, default 15 minutes. The tests pin the property that makes it safe:
+**re-recording does not extend the window**. If it did, a client issuing
+requests continuously would hold the window open forever, which is exactly the
+attacker-controlled expiry `PLAN.md` rejects. Scope is per relying party, and
+a denial is never cached.
+
+### Tests
+
+132 JVM tests, `./gradlew :app:testDebugUnitTest`. New this round: 12 for the
+approval cache, including the no-extension property and that a denial is not
+cached.

@@ -214,7 +214,12 @@ class CoseKeyTest {
         }
 
         val keystore = KeyStore.getInstance(KeyStore.getDefaultType()).apply { load(null) }
-        val instance = clazz.getConstructor(KeyStore::class.java).newInstance(keystore)
+        // Two-argument constructor: the Keystore, then whether keys demand
+        // biometric auth. Kotlin's default-value overloads are synthetic and not
+        // visible to reflection, so both are passed explicitly.
+        val instance = clazz
+            .getConstructor(KeyStore::class.java, Boolean::class.javaPrimitiveType)
+            .newInstance(keystore, true)
         val publicKey = clazz.getMethod("publicKey", String::class.java)
 
         val e = assertFailsWith<NoSecureHardwareException>("a missing alias must throw") {

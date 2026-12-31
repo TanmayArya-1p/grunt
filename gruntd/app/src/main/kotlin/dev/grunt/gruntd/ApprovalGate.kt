@@ -62,15 +62,26 @@ fun interface ApprovalGate {
  */
 interface SigningApprovalGate : ApprovalGate {
     /**
-     * Show the approval prompt bound to [signature], then produce it.
+     * Obtain a signature over [data], prompting for approval if needed.
      *
-     * The implementation must run `signature.sign()` only after the prompt
-     * succeeds, while the key is still authorised.
+     * Taking the data rather than an armed `Signature` is deliberate: a Keystore
+     * operation is single-use, so a wrapper that needs a second attempt (the
+     * cache falling back after an aged-out auth token, for instance) must be
+     * able to arm a fresh one. Passing an already-armed object would make that
+     * impossible and produce an obscure failure.
      *
-     * @param signature an already-armed `Signature` over the bytes to sign.
+     * The implementation must run `Signature.sign()` only after the prompt
+     * succeeds, while the key is still authorised for the operation.
+     *
+     * @param arm produces a `Signature` initialised with the credential key and
+     *   already fed [data]. Called once per attempt.
      * @return the signature bytes, or null if the user did not approve.
      */
-    fun approveAndSign(rpId: String, origin: String, signature: java.security.Signature): ByteArray?
+    fun approveAndSign(
+        rpId: String,
+        origin: String,
+        arm: () -> java.security.Signature,
+    ): ByteArray?
 }
 
 /**
@@ -78,7 +89,17 @@ interface SigningApprovalGate : ApprovalGate {
  *
  * The safe default: if no real gate has been installed, nothing signs. Use this
  * rather than an auto-approving fake anywhere outside a test.
+ *
+ * Implements [SigningApprovalGate] as well so it can be dropped in wherever the
+ * signing form is required, without a wrapper. It denies in both forms, which is
+ * the only correct behaviour for a gate with no way to ask.
  */
-class DenyAllApprovalGate : ApprovalGate {
+class DenyAllApprovalGate : SigningApprovalGate {
     override fun approve(rpId: String, origin: String): Boolean = false
+
+    override fun approveAndSign(
+        rpId: String,
+        origin: String,
+        arm: () -> java.security.Signature,
+    ): ByteArray? = null
 }

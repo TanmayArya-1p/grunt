@@ -35,6 +35,17 @@ import java.security.interfaces.ECPublicKey
  */
 class StrongBoxKeys(
     private val keyStore: KeyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) },
+    /**
+     * Whether credential keys demand a biometric per use.
+     *
+     * True is the design: it is what makes R2 structural. False is for
+     * unattended operation, where nobody is present to approve, and it removes
+     * R2 entirely. See [AutoApproveGate].
+     *
+     * This is fixed at key-creation time and cannot be changed afterwards, so
+     * flipping it requires deleting and recreating the credentials.
+     */
+    private val requireUserAuth: Boolean = true,
 ) : CredentialKeys {
 
     /**
@@ -60,11 +71,11 @@ class StrongBoxKeys(
         // the documented signal; the ProviderException path is belt-and-braces
         // because some vendors report it inconsistently.
         return try {
-            generateOn(alias, KeyBacking.STRONGBOX)
+            generateOn(alias, KeyBacking.STRONGBOX, requireUserAuth)
         } catch (e: StrongBoxUnavailableException) {
-            generateOn(alias, KeyBacking.TEE)
+            generateOn(alias, KeyBacking.TEE, requireUserAuth)
         } catch (e: java.security.ProviderException) {
-            generateOn(alias, KeyBacking.TEE)
+            generateOn(alias, KeyBacking.TEE, requireUserAuth)
         }
     }
 
@@ -76,28 +87,43 @@ class StrongBoxKeys(
      */
     fun generateCredentialKey(alias: String, requireStrongBox: Boolean): CredentialKey {
         deleteIfPresent(alias)
-        return generateOn(alias, if (requireStrongBox) KeyBacking.STRONGBOX else KeyBacking.TEE)
+        return generateOn(
+            alias,
+            if (requireStrongBox) KeyBacking.STRONGBOX else KeyBacking.TEE,
+            requireUserAuth,
+        )
     }
 
-    private fun generateOn(alias: String, backing: KeyBacking): CredentialKey {
-        val spec = KeyGenParameterSpec.Builder(
+    private fun generateOn(
+        alias: String,
+        backing: KeyBacking,
+        requireUserAuth: Boolean,
+    ): CredentialKey {
+        val builder = KeyGenParameterSpec.Builder(
             alias,
             KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY,
         )
             .setAlgorithmParameterSpec(java.security.spec.ECGenParameterSpec(CURVE))
             .setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA512)
             .setIsStrongBoxBacked(backing == KeyBacking.STRONGBOX)
+
+        if (requireUserAuth) {
             // Per-use biometric. Without this the key could sign silently,
             // which would remove R2 by construction.
-            .setUserAuthenticationRequired(true)
-            .setInvalidatedByBiometricEnrollment(true)
-            .build()
+            builder.setUserAuthenticationRequired(true)
+            builder.setInvalidatedByBiometricEnrollment(true)
+        } else {
+            // Unattended mode. The key signs whenever the app runs, with no
+            // gesture at all. Only correct when nothing is holding the phone;
+            // the settings screen says so.
+            builder.setUserAuthenticationRequired(false)
+        }
 
         val generator = KeyPairGenerator.getInstance(
             KeyProperties.KEY_ALGORITHM_EC,
             ANDROID_KEYSTORE,
         )
-        generator.initialize(spec)
+        generator.initialize(builder.build())
         val pair = generator.generateKeyPair()
 
         return CredentialKey(alias, pair, backing)

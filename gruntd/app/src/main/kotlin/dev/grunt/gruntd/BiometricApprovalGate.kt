@@ -82,17 +82,22 @@ class BiometricApprovalGate(
     override fun approveAndSign(
         rpId: String,
         origin: String,
-        signature: Signature,
+        arm: () -> Signature,
     ): ByteArray? {
         if (!canAuthenticate()) return null
         approved.set(false)
 
         val produced = AtomicReference<ByteArray?>(null)
+
+        // Arm inside the prompt path: the Keystore operation must be created
+        // close to the authentication, and `CryptoObject` binds the prompt to
+        // this specific Signature instance.
+        val signature = arm()
         val crypto = BiometricPrompt.CryptoObject(signature)
 
         val ok = runPrompt(rpId, origin, cryptoObject = crypto, onSuccess = { result ->
             // `result.cryptoObject` is the authorised Signature. Sign here,
-            // inside the callback, while the key is still permitted to operate.
+            // inside the callback, while the key is permitted to operate.
             val authorised = result.cryptoObject?.signature
             if (authorised != null) {
                 produced.set(

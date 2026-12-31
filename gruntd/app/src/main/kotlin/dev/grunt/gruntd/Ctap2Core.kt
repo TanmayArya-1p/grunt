@@ -283,16 +283,23 @@ class Ctap2Core(
         alias: String,
         data: ByteArray,
     ): ByteArray? {
-        // Arm the signature first: the gate needs it to bind the prompt.
-        val armed = try {
-            keys.prepareSignature(alias, data)
-        } catch (e: NoSecureHardwareException) {
-            throw CtapError(CtapStatus.INVALID_CREDENTIAL)
+        // Arming is passed as a lambda, not a ready object: a Keystore operation
+        // is single-use, so a gate that needs a second attempt (the approval
+        // cache falling back after an aged-out auth token) must be able to arm a
+        // fresh one.
+        val arm: () -> java.security.Signature = {
+            try {
+                keys.prepareSignature(alias, data)
+            } catch (e: NoSecureHardwareException) {
+                throw CtapError(CtapStatus.INVALID_CREDENTIAL)
+            }
         }
 
         if (approvalGate is SigningApprovalGate) {
             return try {
-                approvalGate.approveAndSign(rpId, origin, armed)
+                approvalGate.approveAndSign(rpId, origin, arm)
+            } catch (e: CtapError) {
+                throw e
             } catch (e: InterruptedException) {
                 Thread.currentThread().interrupt()
                 null
@@ -301,7 +308,7 @@ class Ctap2Core(
             }
         }
 
-        // Fallback: ask for approval, then sign with the already-armed object.
+        // Fallback: ask for approval, then sign with a fresh operation.
         val approved = try {
             approvalGate.approve(rpId, origin)
         } catch (e: InterruptedException) {
@@ -313,7 +320,7 @@ class Ctap2Core(
         if (!approved) return null
 
         return try {
-            armed.sign()
+            arm().sign()
         } catch (e: java.security.SignatureException) {
             null
         }
