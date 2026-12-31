@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Per-assertion biometric approval. The phone is the only policy holder. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
+    <!-- The authenticator runs as a foreground service bound to the tailnet
+         listener; network access is provided by the tailnet interface. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+
+    <application
+        android:label="gruntd"
+        android:allowBackup="false"
+        android:supportsRtl="true">
+
+        <!-- Hosts the GruntTransport.Transact gRPC endpoint and the CTAP2 core.
+             Exported=false: only the tailnet mTLS channel reaches it. -->
+        <service
+            android:name=".GruntTransportService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>
