@@ -266,6 +266,18 @@ private fun Header(status: String) {
             .padding(horizontal = t.s4, vertical = t.s3),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            // The mascot, to the left of the wordmark, in its own colours.
+            //
+            // Deliberately not tinted: the artwork is a multi-tone illustration,
+            // and an accent tint flattens it into a single-colour silhouette
+            // that loses the crest, the brow and the armour detail. A tinted
+            // mark only works for a monochrome outline.
+            Icon(
+                painter = painterResource(R.drawable.ic_mascot_mark),
+                contentDescription = null,
+                modifier = Modifier.size(40.dp),
+            )
+            Spacer(Modifier.width(t.s2))
             Text(
                 "grunt",
                 color = t.accent,

@@ -4,4 +4,9 @@
 <resources>
     <!-- The canvas color, token bg in tokens.css. -->
     <color name="grunt_canvas">#FF1B1B1E</color>
+
+    <!-- The launcher icon plate. A mid slate from the mascot's own armour, so
+         the dark artwork and its black outline both read against it. A
+         near-black plate made the outline vanish. -->
+    <color name="grunt_plate">#FF4A6FA5</color>
 </resources>

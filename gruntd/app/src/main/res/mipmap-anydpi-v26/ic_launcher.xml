@@ -2,13 +2,13 @@
 <!--
   The adaptive icon.
 
-  Foreground is the mascot; background is the Chirpy canvas so the mark reads on
-  a launcher grid without a plate. The art is inset to the 72dp safe area that
-  Android's launcher mask requires, which is why the drawable above has its own
-  padding rather than the layer-list doing it.
+  Background is a mid slate rather than the app's near-black canvas: the mascot
+  is drawn in dark blues and greys with a black sticker outline, and on a
+  near-black plate the outline disappears and the figure reads as a blob. The
+  slate is the same family as the armour, so the whole icon looks deliberate.
 -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/grunt_canvas" />
+    <background android:drawable="@color/grunt_plate" />
     <foreground android:drawable="@drawable/ic_mascot" />
     <!-- Monochrome for themed icons on Android 13+, which tints the shape. -->
     <monochrome android:drawable="@drawable/ic_mascot" />

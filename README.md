@@ -1,12 +1,13 @@
 <div align="center">
 
-<img src="docs/logo.svg" alt="grunt" width="140">
+<img src="docs/logo.svg" alt="grunt" width="180">
 
 # grunt
 
 **A passkey authenticator that lives on your phone.**
 
 Your laptop gets a virtual security key. The private keys never leave the phone.
+A grunt does the work and stays put.
 
 [![CI](https://github.com/TanmayArya-1p/phone-passkey/actions/workflows/ci.yml/badge.svg)](https://github.com/TanmayArya-1p/phone-passkey/actions/workflows/ci.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
