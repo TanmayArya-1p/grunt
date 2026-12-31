@@ -1,0 +1,25 @@
+# Rust
+grunt/target/
+
+# Gradle and Android build output
+gruntd/.gradle/
+gruntd/build/
+gruntd/app/build/
+gruntd/local.properties
+
+# Kotlin compiler session state
+gruntd/.kotlin/
+
+# Python tooling scratch (from probe scripts)
+.ruff_cache/
+__pycache__/
+*.pyc
+
+# Editors
+.idea/
+.vscode/
+*.iml
+*.swp
+
+# OS
+.DS_Store
