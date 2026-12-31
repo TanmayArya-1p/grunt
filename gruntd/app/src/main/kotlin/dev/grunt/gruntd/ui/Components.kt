@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -381,4 +382,34 @@ fun VSpace(step: Int = 4) {
 fun Rule(modifier: Modifier = Modifier) {
     val t = LocalGruntTokens.current
     Box(modifier.fillMaxWidth().height(t.hairline).background(t.line))
+}
+
+/**
+ * A filled action: the one solid accent surface on a screen.
+ *
+ * Kept to primary actions only. A screen with several of these loses the
+ * style's restraint, which is why [SecondaryButton] is the default.
+ */
+@Composable
+fun PrimaryButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val t = LocalGruntTokens.current
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(t.radius),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = t.accent,
+            contentColor = t.onAccent,
+            disabledContainerColor = t.surface2,
+            disabledContentColor = t.muted,
+        ),
+        contentPadding = PaddingValues(horizontal = t.s4, vertical = t.s2),
+    ) {
+        Text(text, fontFamily = AnnotationMono, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    }
 }

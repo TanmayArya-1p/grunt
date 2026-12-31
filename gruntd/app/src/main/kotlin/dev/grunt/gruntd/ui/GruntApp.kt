@@ -23,7 +23,6 @@ import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -78,10 +77,30 @@ fun GruntApp(
     onDeleteCredential: (StoredCredential) -> Unit,
     onRestartServer: () -> Unit,
     onEnrolBiometrics: () -> Unit,
+    onboarded: Boolean,
+    requirements: List<dev.grunt.gruntd.RequirementState>,
+    hasAccelerometer: Boolean,
+    onGrant: (dev.grunt.gruntd.Requirement) -> Unit,
+    onRecheckPermissions: () -> Unit,
+    onFinishOnboarding: () -> Unit,
 ) {
     val t = LocalGruntTokens.current
     val screen by vm.screen.collectAsState()
     val approvalMode by vm.settings.approvalMode.collectAsState()
+
+    // First run shows the checklist instead of the app. Everything below assumes
+    // the requirements have been seen, and a passkey request that arrives before
+    // notifications are allowed would fail with no explanation.
+    if (!onboarded) {
+        OnboardingScreen(
+            requirements = requirements,
+            hasAccelerometer = hasAccelerometer,
+            onGrant = onGrant,
+            onRecheck = onRecheckPermissions,
+            onContinue = onFinishOnboarding,
+        )
+        return
+    }
 
     // The pager holds the four top-level tabs. The device log is a sub-screen
     // rather than a page, so it is drawn in place of the pager rather than as a
@@ -142,22 +161,9 @@ fun GruntApp(
                 .fillMaxSize()
                 .padding(inner),
         ) {
-            if (approvalMode != ApprovalMode.BIOMETRIC) {
-                // Persistent and not dismissible: the user should not be able to
-                // forget that signatures are being granted without asking.
-                Box(Modifier.padding(horizontal = t.s4, vertical = t.s2)) {
-                    Notice(
-                        if (approvalMode == ApprovalMode.AUTO) {
-                            "Signing without approval."
-                        } else {
-                            "Shake approval: checked by the app, not the hardware."
-                        },
-                        color = t.warn,
-                        icon = Icons.Filled.WarningAmber,
-                    )
-                }
-            }
-
+            // No warning banner here. The mode is a deliberate choice made in
+            // Settings, and repeating the caveat on every screen turned the app
+            // into a nag. Settings states it once, where it is actionable.
             if (screen == Screen.DEVICE_LOG) {
                 val device = vm.logDevice()
                 if (device == null) {

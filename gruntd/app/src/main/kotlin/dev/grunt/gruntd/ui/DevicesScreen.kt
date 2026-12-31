@@ -1,6 +1,7 @@
 package dev.grunt.gruntd.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,9 +20,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,17 +37,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.grunt.gruntd.data.Device
+import dev.grunt.gruntd.data.DeviceState
 
 /**
  * The laptops this phone serves.
  *
- * Deliberately just the list. The listener address, inbound counts and per-device
- * history live on each device's log screen, because that is where they are
- * wanted and repeating them here made the list harder to scan.
+ * Leads with each laptop's state as a single dot, and keeps the detail behind a
+ * tap. The status dot is the whole of the list's information design: one
+ * glanceable bit per row, no layout shift as it changes.
  */
 @Composable
 fun DevicesScreen(
@@ -58,6 +66,7 @@ fun DevicesScreen(
     val t = LocalGruntTokens.current
     val devices by vm.settings.devices.collectAsState()
     val selectedId by vm.selectedDeviceId.collectAsState()
+    val probing by vm.probing.collectAsState()
 
     var showAdd by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<Device?>(null) }
@@ -72,23 +81,22 @@ fun DevicesScreen(
         SectionHeader(
             "Devices",
             trailing = {
-                Icon(
-                    Icons.Filled.Add,
-                    contentDescription = "Add a device",
-                    tint = t.accent,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable { showAdd = true }
-                        .padding(6.dp)
-                        .size(22.dp),
-                )
+                IconButton(onClick = { showAdd = true }) {
+                    Icon(
+                        Icons.Filled.Add,
+                        contentDescription = "Add a device",
+                        tint = t.accent,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
             },
         )
         VSpace(3)
 
         if (devices.isEmpty()) {
             Notice(
-                "No devices saved. Add the laptop's tailnet address to keep it here.",
+                "No devices saved. Add your laptop's tailnet address, then run the " +
+                    "installer on it.",
                 color = t.muted,
             )
         }
@@ -97,7 +105,9 @@ fun DevicesScreen(
             DeviceCard(
                 device = device,
                 selected = device.id == (selectedId ?: devices.firstOrNull()?.id),
+                probing = probing == device.id,
                 onSelect = { vm.selectDevice(device.id) },
+                onCheck = { vm.selectDevice(device.id); vm.checkConnection(device) },
                 onOpenLog = { vm.openDeviceLog(device.id) },
                 onDelete = { pendingDelete = device },
             )
@@ -107,13 +117,11 @@ fun DevicesScreen(
 
     if (showAdd) {
         AddDeviceDialog(
-            // Seed with the address this phone is actually reachable on, since
-            // that is almost always the one the user wants on the other side.
-            suggestedHost = listenerAddress.orEmpty(),
             onDismiss = { showAdd = false },
             onAdd = { host, port, name ->
-                vm.addDevice(host, port, name)
+                val device = vm.addDevice(host, port, name)
                 showAdd = false
+                vm.checkConnection(device)
             },
         )
     }
@@ -127,7 +135,7 @@ fun DevicesScreen(
                     "This only forgets the address. Passkeys stored on this phone " +
                         "are not deleted.",
                     color = t.inkSoft,
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                 )
             },
             confirmButton = {
@@ -147,70 +155,166 @@ fun DevicesScreen(
 /**
  * A saved device.
  *
- * No connectivity claim: the phone cannot test reachability to a machine that
- * does not listen. What it can say is how many connections have arrived, which
- * the log holds in full.
+ * The header row is the link state: a dot, the name, and the endpoint. The
+ * endpoint is tappable to copy, because typing a tailnet address on a phone is
+ * the single most annoying part of setting this up.
  */
 @Composable
 private fun DeviceCard(
     device: Device,
     selected: Boolean,
+    probing: Boolean,
     onSelect: () -> Unit,
+    onCheck: () -> Unit,
     onOpenLog: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val t = LocalGruntTokens.current
+    val clipboard = LocalClipboardManager.current
+    var copied by remember { mutableStateOf(false) }
+
     Panel {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .size(9.dp)
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(if (selected) t.accent else t.line),
-                )
+                StateDot(device.state, probing)
                 Spacer(Modifier.width(t.s3))
                 Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            device.name,
+                            color = t.ink,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        if (selected) {
+                            Spacer(Modifier.width(t.s2))
+                            Pill("Default", t.accent)
+                        }
+                    }
+                    Spacer(Modifier.height(2.dp))
                     Text(
-                        device.name,
-                        color = t.ink,
-                        fontSize = 17.sp,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                        device.state.label(),
+                        color = device.state.colour(t),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
                     )
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        Icons.Filled.DeleteOutline,
+                        contentDescription = "Remove",
+                        tint = t.muted,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+
+            VSpace(2)
+            Rule()
+
+            // Copy-on-tap. A trailing icon makes the affordance obvious; the
+            // whole row is the target so a slightly-off tap still works.
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(t.radius))
+                    .clickable {
+                        clipboard.setText(AnnotatedString(device.endpoint))
+                        copied = true
+                    }
+                    .padding(vertical = t.s3),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
                     Text(
-                        "${device.host}:${device.port}",
-                        color = t.inkSoft,
-                        fontSize = 15.sp,
+                        if (copied) "Copied" else "Endpoint",
+                        color = if (copied) t.ok else t.inkSoft,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        device.endpoint,
+                        color = if (copied) t.ok else t.ink,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
                     )
                 }
                 Icon(
-                    Icons.Filled.DeleteOutline,
-                    contentDescription = "Remove",
-                    tint = t.inkSoft,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable { onDelete() }
-                        .padding(6.dp)
-                        .size(20.dp),
+                    Icons.Filled.ContentCopy,
+                    contentDescription = null,
+                    tint = if (copied) t.ok else t.muted,
+                    modifier = Modifier.size(20.dp),
                 )
             }
 
-            VSpace(1)
             Rule()
 
-            WideRow("Endpoint", device.endpoint, last = true)
-
-            VSpace(2)
-            Row(horizontalArrangement = Arrangement.spacedBy(t.s2)) {
-                SecondaryButton("Connection log", onClick = onOpenLog)
-                SecondaryButton(
-                    text = if (selected) "Selected" else "Use this",
-                    enabled = !selected,
-                    onClick = onSelect,
+            if (device.lastCheckedAt != null) {
+                Spacer(Modifier.height(t.s2))
+                Text(
+                    "Last checked ${relativeAge(device.lastCheckedAt)}" +
+                        (device.lastRttMs?.let { ", $it ms" } ?: ""),
+                    color = t.muted,
+                    fontSize = 13.sp,
                 )
+            }
+
+            VSpace(3)
+            Row(horizontalArrangement = Arrangement.spacedBy(t.s2)) {
+                SecondaryButton(
+                    text = if (probing) "Testing…" else "Test",
+                    enabled = !probing,
+                    onClick = onCheck,
+                )
+                SecondaryButton("Log", onClick = onOpenLog)
+                if (!selected) {
+                    SecondaryButton("Use as default", onClick = onSelect)
+                }
             }
         }
     }
+}
+
+/**
+ * The one bit of state a row carries.
+ *
+ * Five states collapse to four colours: online, remembered (a normal sleeping
+ * laptop), misconfigured, and unknown. Remembered is deliberately a muted grey
+ * rather than an error colour, because it is not a failure.
+ */
+@Composable
+private fun StateDot(state: DeviceState, probing: Boolean) {
+    val t = LocalGruntTokens.current
+    val colour = if (probing) t.warn else state.colour(t)
+    Box(
+        Modifier
+            .size(10.dp)
+            .clip(RoundedCornerShape(5.dp))
+            .background(colour),
+    )
+}
+
+private fun DeviceState.colour(t: GruntTokens): Color = when (this) {
+    DeviceState.ONLINE -> t.ok
+    DeviceState.CHECKING -> t.warn
+    DeviceState.REMEMBERED -> t.muted
+    DeviceState.MISCONFIGURED -> t.danger
+    DeviceState.UNKNOWN -> t.line
+}
+
+/**
+ * The state in words.
+ *
+ * "Remembered" rather than "offline": a laptop that is asleep has not failed,
+ * and saying so stops the user hunting for a problem.
+ */
+private fun DeviceState.label(): String = when (this) {
+    DeviceState.ONLINE -> "Online"
+    DeviceState.CHECKING -> "Checking"
+    DeviceState.REMEMBERED -> "Remembered, not answering"
+    DeviceState.MISCONFIGURED -> "Not reachable"
+    DeviceState.UNKNOWN -> "Not tested yet"
 }
 
 /** `3m ago`, `just now`, and so on. */
@@ -229,11 +333,11 @@ internal fun relativeAge(millis: Long, now: Long = System.currentTimeMillis()): 
  * The add-device dialog.
  *
  * Host is free text: an IP or a MagicDNS name are both valid, and guessing
- * which the user has would be worse than asking.
+ * which the user has would be worse than asking. The listener address is
+ * offered as a hint, since it is usually the same shape.
  */
 @Composable
 private fun AddDeviceDialog(
-    suggestedHost: String,
     onDismiss: () -> Unit,
     onAdd: (host: String, port: Int, name: String?) -> Unit,
 ) {
@@ -251,10 +355,10 @@ private fun AddDeviceDialog(
         text = {
             Column {
                 Text(
-                    "The laptop's tailnet address. Run `tailscale ip -4` on it if " +
+                    "Your laptop's tailnet address. Run `tailscale ip -4` on it if " +
                         "you do not know it.",
                     color = t.muted,
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
                     lineHeight = 18.sp,
                 )
                 VSpace(3)
@@ -262,7 +366,7 @@ private fun AddDeviceDialog(
                     value = host,
                     onValueChange = { host = it },
                     label = { Text("Address") },
-                    placeholder = { Text(if (suggestedHost.isNotEmpty()) suggestedHost else "100.x.y.z") },
+                    placeholder = { Text("100.x.y.z") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )

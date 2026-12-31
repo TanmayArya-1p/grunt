@@ -6,7 +6,7 @@ import androidx.lifecycle.viewModelScope
 import dev.grunt.gruntd.data.ConnectionChecker
 import dev.grunt.gruntd.data.ConnectionEvent
 import dev.grunt.gruntd.data.ConnectionLog
-import dev.grunt.gruntd.data.ConnectionState
+import dev.grunt.gruntd.data.Reachability
 import dev.grunt.gruntd.data.Device
 import dev.grunt.gruntd.data.SettingsStore
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,9 +30,6 @@ class GruntViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _screen = MutableStateFlow(Screen.DEVICES)
     val screen: StateFlow<Screen> = _screen.asStateFlow()
-
-    private val _connection = MutableStateFlow<ConnectionState>(ConnectionState.Unknown)
-    val connection: StateFlow<ConnectionState> = _connection.asStateFlow()
 
     private val _selectedDeviceId = MutableStateFlow<String?>(null)
     val selectedDeviceId: StateFlow<String?> = _selectedDeviceId.asStateFlow()
@@ -104,56 +101,60 @@ class GruntViewModel(app: Application) : AndroidViewModel(app) {
         connectionLog.clear(id)
         if (_selectedDeviceId.value == id) _selectedDeviceId.value = null
         if (_logDeviceId.value == id) _logDeviceId.value = null
-        _connection.value = ConnectionState.Unknown
     }
 
     /**
-     * Check whether a device is reachable.
+     * Run a bounded reachability check against a device.
      *
-     * Every attempt is recorded in [connectionLog], including failures, so the
-     * device's log shows what actually happened rather than only the latest
-     * state. The list itself shows just reachable or not; the reason lives in
-     * the log.
+     * Makes a fixed number of attempts and stops on the first success, so the
+     * interaction ends on its own and needs no cancel affordance. Same shape as
+     * Tailscale's ping: a handful of replies, then done.
+     *
+     * Every attempt is logged, including the ones that fail before a later
+     * success, because "it worked on the third try" is worth knowing.
      */
     fun checkConnection(device: Device? = null) {
         val target = device ?: currentDevice() ?: return
-        _connection.value = ConnectionState.Checking
-        viewModelScope.launch {
-            val state = ConnectionChecker.check(target.host, target.port)
-            _connection.value = state
+        if (_probing.value != null) return
 
-            val event = when (state) {
-                is ConnectionState.Reachable -> ConnectionEvent(
-                    at = System.currentTimeMillis(),
-                    outcome = "Reachable",
-                    detail = "${state.rttMs} ms",
-                    ok = true,
+        _probing.value = target.id
+        viewModelScope.launch {
+            var final: Reachability? = null
+
+            ConnectionChecker.probe(target.host, target.port) { attempt, result ->
+                connectionLog.record(
+                    target.id,
+                    ConnectionEvent(
+                        at = System.currentTimeMillis(),
+                        attempt = attempt,
+                        result = result,
+                    ),
                 )
-                is ConnectionState.Unreachable -> ConnectionEvent(
-                    at = System.currentTimeMillis(),
-                    outcome = "Unreachable",
-                    detail = state.reason,
-                    ok = false,
-                )
-                ConnectionState.Checking -> return@launch
-                ConnectionState.Unknown -> ConnectionEvent(
-                    at = System.currentTimeMillis(),
-                    outcome = "Unknown",
-                    detail = "the check did not complete",
-                    ok = false,
+                final = result
+            }
+
+            val result = final
+            if (result != null) {
+                val everSeen = settings.devices.value
+                    .firstOrNull { it.id == target.id }
+                    ?.reachable == true || result is Reachability.Online
+
+                settings.updateDevice(
+                    target.copy(
+                        reachable = result is Reachability.Online,
+                        lastRttMs = (result as? Reachability.Online)?.rttMs,
+                        lastCheckedAt = System.currentTimeMillis(),
+                        state = ConnectionChecker.stateFor(result, everSeen),
+                    ),
                 )
             }
-            connectionLog.record(target.id, event)
-
-            settings.updateDevice(
-                target.copy(
-                    reachable = state is ConnectionState.Reachable,
-                    lastRttMs = (state as? ConnectionState.Reachable)?.rttMs,
-                    lastCheckedAt = System.currentTimeMillis(),
-                ),
-            )
+            _probing.value = null
         }
     }
+
+    /** The device currently being probed, if any. */
+    private val _probing = MutableStateFlow<String?>(null)
+    val probing: StateFlow<String?> = _probing.asStateFlow()
 
     fun setServerStatus(status: String) {
         _serverStatus.value = status

@@ -11,17 +11,30 @@ import java.util.Locale
  * One connection attempt against a device.
  *
  * @param at epoch millis, when the check ran.
- * @param outcome what happened, in the words the detail view shows.
- * @param detail the failure reason, or the round-trip time on success. Shown
- *   only in the per-device log, never on the device list.
- * @param ok whether it succeeded, for colouring and counting.
+ * @param attempt which attempt in the burst this was, 1-based.
+ * @param result what happened. Carries the specific reason rather than a
+ *   boolean, so the log can say "daemon not running" instead of "failed".
  */
 data class ConnectionEvent(
     val at: Long,
-    val outcome: String,
-    val detail: String,
-    val ok: Boolean,
+    val attempt: Int,
+    val result: Reachability,
 ) {
+    /** Short label for the log row. */
+    val outcome: String
+        get() = when (result) {
+            is Reachability.Online -> "Online"
+            is Reachability.Refused -> "Refused"
+            is Reachability.Silent -> "No reply"
+            is Reachability.Unroutable -> "Unroutable"
+        }
+
+    /** The reason, or the round trip on success. */
+    val detail: String get() = result.describe()
+
+    /** Whether it succeeded, for colouring and counting. */
+    val ok: Boolean get() = result is Reachability.Online
+
     /**
      * `14:32:07.123` for display.
      *

@@ -41,11 +41,25 @@ class MainActivity : FragmentActivity() {
 
     private lateinit var settings: SettingsStore
 
+    /**
+     * The notification permission request.
+     *
+     * Must be registered during `onCreate`, not lazily: `registerForActivityResult`
+     * throws if called after the activity has started. It is driven from the
+     * onboarding checklist rather than fired automatically, because the dialog
+     * can only be shown once and a user who has just been told why is far more
+     * likely to allow it.
+     */
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            // Either way the checklist re-reads the real state, so no action is
+            // needed here beyond noting the outcome.
+            android.util.Log.i(TAG, "notification permission granted=$granted")
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         settings = SettingsStore(this)
-
-        requestNotificationPermissionIfNeeded()
 
         // Draw behind the system bars so the Chirpy canvas reaches the edges, and
         // let each screen inset its own content. Without this the bars get an
@@ -72,6 +86,14 @@ class MainActivity : FragmentActivity() {
             var credentials by remember { mutableStateOf<List<StoredCredential>>(emptyList()) }
             var loading by remember { mutableStateOf(true) }
             var reloadToken by remember { mutableStateOf(0) }
+
+            val onboarded by vm.settings.onboarded.collectAsState()
+
+            // Re-read on every recomposition: a permission can be revoked in
+            // system settings while the app is backgrounded, and a cached flag
+            // would then claim the app is ready when it is not.
+            var requirements by remember { mutableStateOf(PermissionCheck.all(this)) }
+            val hasAccelerometer = remember { PermissionCheck.hasAccelerometer(this) }
 
             // Reload whenever the list might have changed: on first composition
             // and after a delete.
@@ -108,6 +130,40 @@ class MainActivity : FragmentActivity() {
                         AuthenticatorService.stop(this)
                         if (!settings.serverEnabled.value) return@GruntApp
                         AuthenticatorService.start(this)
+                    },
+                    onboarded = onboarded,
+                    requirements = requirements,
+                    hasAccelerometer = hasAccelerometer,
+                    onGrant = { requirement ->
+                        when (requirement) {
+                            // Notifications can only be requested via the runtime
+                            // dialog once. If it was denied, the only route left
+                            // is the app's settings page, so that is what is
+                            // opened rather than silently doing nothing.
+                            Requirement.NOTIFICATIONS -> {
+                                if (android.os.Build.VERSION.SDK_INT >=
+                                    android.os.Build.VERSION_CODES.TIRAMISU &&
+                                    ContextCompat.checkSelfPermission(
+                                        this,
+                                        Manifest.permission.POST_NOTIFICATIONS,
+                                    ) != PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    notificationPermissionLauncher.launch(
+                                        Manifest.permission.POST_NOTIFICATIONS,
+                                    )
+                                }
+                                startActivity(PermissionCheck.settingsIntent(this, requirement))
+                            }
+                            else -> startActivity(PermissionCheck.settingsIntent(this, requirement))
+                        }
+                    },
+                    onRecheckPermissions = { requirements = PermissionCheck.all(this) },
+                    onFinishOnboarding = {
+                        // Only leaves the checklist once nothing essential is
+                        // missing, so the app cannot be started into a state
+                        // where requests are invisible.
+                        requirements = PermissionCheck.all(this)
+                        if (PermissionCheck.ready(this)) vm.settings.setOnboarded(true)
                     },
                     onEnrolBiometrics = {
                         // Sends the user to the system fingerprint enrolment.
@@ -176,25 +232,6 @@ class MainActivity : FragmentActivity() {
         ).all()
     } catch (e: Throwable) {
         emptyList()
-    }
-
-    /**
-     * Ask for `POST_NOTIFICATIONS` on Android 13+.
-     *
-     * Without it the foreground service notification is silent, which is
-     * acceptable: the service still runs. The permission is only about showing
-     * status, never about function.
-     */
-    private fun requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-        val granted = ContextCompat.checkSelfPermission(
-            this,
-            Manifest.permission.POST_NOTIFICATIONS,
-        ) == PackageManager.PERMISSION_GRANTED
-        if (granted) return
-
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* either way */ }
-            .launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     companion object {

@@ -12,6 +12,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -50,21 +54,27 @@ fun DeviceLogScreen(
             .verticalScroll(rememberScrollState())
             .padding(t.s4),
     ) {
+        // A proper app bar rather than a text arrow: the earlier version was a
+        // bare "← Back" label with no fixed hit area, so it read as small and sat
+        // inconsistently against the title's baseline.
         Row(
-            Modifier.fillMaxWidth().padding(bottom = t.s3),
+            Modifier
+                .fillMaxWidth()
+                .padding(bottom = t.s2),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                "← Back",
-                color = t.accent,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable { onBack() }
-                    .padding(horizontal = t.s2, vertical = t.s1),
-            )
-            Spacer(Modifier.width(t.s3))
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.size(44.dp),
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                    tint = t.accent,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+            Spacer(Modifier.width(t.s1))
             Text(
                 device.name,
                 color = t.ink,
@@ -72,6 +82,18 @@ fun DeviceLogScreen(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
+            if (events.isNotEmpty()) {
+                Text(
+                    "Clear",
+                    color = t.accent,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { onClear() }
+                        .padding(horizontal = t.s3, vertical = t.s2),
+                )
+            }
         }
 
         // ------------------------------------------------------------- how to use

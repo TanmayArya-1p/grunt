@@ -1,0 +1,120 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# A new push to the same branch cancels the previous run: only the latest
+# commit's result matters.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # Warnings are not errors here, but they are visible. `cargo clippy` below is
+  # the gate that actually fails the build.
+  RUSTFLAGS: -D warnings
+
+jobs:
+  # ---------------------------------------------------------------- laptop side
+  grunt:
+    name: grunt (Rust)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install protoc
+        # build.rs vendoreds protoc for the local case, but a real one is faster
+        # and is what the release artefact should be built against.
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq protobuf-compiler libudev-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: grunt
+
+      - name: Format
+        run: cargo fmt --manifest-path grunt/Cargo.toml --check
+
+      - name: Clippy
+        run: cargo clippy --manifest-path grunt/Cargo.toml --all-targets -- -D warnings
+
+      - name: Test
+        # The integration tests need the in-process gRPC double, which is behind
+        # a feature so it is never linked into the shipped binary.
+        run: cargo test --manifest-path grunt/Cargo.toml --features test-support
+
+      - name: Build (release)
+        run: cargo build --manifest-path grunt/Cargo.toml --release
+
+  # ---------------------------------------------------------------- phone side
+  gruntd:
+    name: gruntd (Android)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          # AGP 8.5 supports 17 and 21. 25 is the trap on a dev machine; pin it
+          # here so CI cannot drift into an unsupported one.
+          distribution: temurin
+          java-version: '21'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install SDK packages
+        run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Unit tests
+        working-directory: gruntd
+        run: gradle :app:testDebugUnitTest --no-daemon
+
+      - name: Assemble
+        working-directory: gruntd
+        run: gradle :app:assembleDebug --no-daemon
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: gruntd-debug
+          path: gruntd/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Upload test results
+        # Always, so a failure's report is available rather than only the log.
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: gruntd/app/build/test-results/**/TEST-*.xml
+
+  # -------------------------------------------------------------- shell scripts
+  scripts:
+    name: scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Syntax check
+        run: |
+          bash -n install.sh
+          bash -n setup-udev.sh
+          bash -n gruntd/verify-kotlin.sh
+
+      - name: ShellCheck
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+          # SC1091: the rustup env file is sourced dynamically and shellcheck
+          # cannot follow it. Everything else is enforced.
+          shellcheck --exclude=SC1091 install.sh setup-udev.sh

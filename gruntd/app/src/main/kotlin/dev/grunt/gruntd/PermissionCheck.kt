@@ -64,13 +64,12 @@ data class RequirementState(
 object PermissionCheck {
 
     fun all(context: Context): List<RequirementState> =
-        Requirement.shown.map { state(context, it) }
+        Requirement.entries.map { state(context, it) }
 
     fun state(context: Context, requirement: Requirement): RequirementState =
         when (requirement) {
             Requirement.NOTIFICATIONS -> notifications(context)
             Requirement.BIOMETRICS -> biometrics(context)
-            Requirement.MASKOT_IGNORE_PLACEHOLDER -> RequirementState(requirement, true)
         }
 
     /**
@@ -157,8 +156,6 @@ object PermissionCheck {
                     Settings.EXTRA_BIOMETRIC_AUTHENTICATORS_ALLOWED,
                     BiometricManager.Authenticators.BIOMETRIC_STRONG,
                 )
-
-            Requirement.MASKOT_IGNORE_PLACEHOLDER -> Intent()
         }
 
     /** True when nothing essential is missing. */

@@ -23,7 +23,10 @@ data class Device(
     val host: String,
     /** Port grunt listens on. Almost always the default. */
     val port: Int = DEFAULT_PORT,
-    /** Last known reachability, for the list badge. */
+    /** Last known state, for the list badge. */
+    val state: DeviceState = DeviceState.UNKNOWN,
+
+    /** Last known reachability, kept for the log and the detail row. */
     val reachable: Boolean? = null,
     /** Round-trip time of the last successful check, milliseconds. */
     val lastRttMs: Long? = null,
@@ -39,26 +42,6 @@ data class Device(
          */
         const val DEFAULT_PORT = 50051
     }
-}
-
-/**
- * Connection state, as the UI needs it.
- *
- * Deliberately not a bag of booleans: "checking" and "unreachable with a
- * reason" are different states and the UI should say which.
- */
-sealed interface ConnectionState {
-    /** Nothing has been checked yet. */
-    data object Unknown : ConnectionState
-
-    /** A check is in flight. */
-    data object Checking : ConnectionState
-
-    /** Reachable, with how long it took. */
-    data class Reachable(val rttMs: Long) : ConnectionState
-
-    /** Not reachable, with a reason worth showing the user. */
-    data class Unreachable(val reason: String) : ConnectionState
 }
 
 /**
@@ -83,6 +66,22 @@ class SettingsStore(context: Context) {
 
     private val _serverEnabled = MutableStateFlow(prefs.getBoolean(KEY_SERVER_ENABLED, true))
     val serverEnabled: StateFlow<Boolean> = _serverEnabled.asStateFlow()
+
+    /**
+     * Whether the first-run checklist has been completed.
+     *
+     * Not the same as "permissions are granted": those are re-read from the
+     * platform every time, because they can be revoked in system settings while
+     * the app is backgrounded. This flag only records that the user has been
+     * through the introduction.
+     */
+    private val _onboarded = MutableStateFlow(prefs.getBoolean(KEY_ONBOARDED, false))
+    val onboarded: StateFlow<Boolean> = _onboarded.asStateFlow()
+
+    fun setOnboarded(done: Boolean) {
+        _onboarded.value = done
+        prefs.edit().putBoolean(KEY_ONBOARDED, done).apply()
+    }
 
     /**
      * How a signature is approved.
@@ -188,5 +187,6 @@ class SettingsStore(context: Context) {
         private const val KEY_CACHE_MINUTES = "cacheMinutes"
         private const val KEY_SERVER_ENABLED = "serverEnabled"
         private const val KEY_APPROVAL_MODE = "approvalMode"
+        private const val KEY_ONBOARDED = "onboarded"
     }
 }
