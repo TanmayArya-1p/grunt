@@ -189,10 +189,7 @@ impl Call {
     /// Push a scripted reply onto the response stream.
     pub async fn send(&mut self, reply: Reply) -> Result<(), Status> {
         if let Reply::Status(code, message) = reply {
-            return Err(Status::new(
-                tonic::Code::from_i32(code),
-                message,
-            ));
+            return Err(Status::new(tonic::Code::from_i32(code), message));
         }
         let frame = match reply {
             Reply::Frame(ty, payload) => self.mk(ty, payload),
@@ -451,7 +448,11 @@ mod tests {
         let _ = phone.transact(CID, &request).expect("transact succeeds");
 
         let frames = recorder.frames();
-        assert_eq!(frames.len(), 2, "expected INIT then one MSG, got {frames:?}");
+        assert_eq!(
+            frames.len(),
+            2,
+            "expected INIT then one MSG, got {frames:?}"
+        );
 
         assert_eq!(frames[0].r#type, Type::Init as i32);
         assert!(frames[0].payload.is_empty(), "INIT carries no payload");
@@ -566,4 +567,3 @@ mod tests {
         assert!(a.endpoint().starts_with("http://127.0.0.1:"));
     }
 }
-

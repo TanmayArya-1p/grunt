@@ -101,9 +101,20 @@ class ShakeApprovalGate(
         }
 
         // Notified on the lock screen, so it is readable and shakeable without
-        // unlocking.
+        // unlocking. The in-app screen is published alongside it: the phone's
+        // screen is what makes this app worth having, so it shows the request
+        // whenever the app is open rather than relying on the notification.
         ApprovalNotification.markPending(rpId)
         ApprovalNotification.show(context, rpId, origin)
+        ApprovalRequest.publish(
+            PendingApproval(
+                rpId = rpId,
+                origin = origin,
+                receivedAt = System.currentTimeMillis(),
+                timeoutMs = timeoutMs,
+                hardwareBound = false,
+            ),
+        )
         ShakeApprovalGate.current = this
 
         val wait = CountDownLatch(1)
@@ -123,6 +134,7 @@ class ShakeApprovalGate(
         }
         ApprovalNotification.clearPending()
         ApprovalNotification.dismiss(context)
+        ApprovalRequest.clear()
         ShakeApprovalGate.current = null
 
         return approved

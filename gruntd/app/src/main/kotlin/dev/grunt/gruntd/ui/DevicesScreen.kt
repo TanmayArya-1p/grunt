@@ -59,7 +59,6 @@ fun DevicesScreen(
     vm: GruntViewModel,
     listenerAddress: String?,
     listenerPort: Int,
-    serverRunning: Boolean,
     inboundCount: Long,
     lastInboundAt: Long?,
 ) {
@@ -173,7 +172,11 @@ private fun DeviceCard(
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
 
-    Panel {
+    // Tapping a card makes it the default, which is what a card tap means on
+    // Android. It used to do nothing, and "Use as default" was a conditional
+    // button that never appeared with a single device, which is the only case
+    // this app has.
+    Panel(onClick = onSelect) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StateDot(device.state, probing)
@@ -261,16 +264,29 @@ private fun DeviceCard(
             }
 
             VSpace(3)
-            Row(horizontalArrangement = Arrangement.spacedBy(t.s2)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(t.s2),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 SecondaryButton(
-                    text = if (probing) "Testing…" else "Test",
+                    text = if (probing) "Testing…" else "Test connection",
                     enabled = !probing,
                     onClick = onCheck,
                 )
-                SecondaryButton("Log", onClick = onOpenLog)
-                if (!selected) {
-                    SecondaryButton("Use as default", onClick = onSelect)
-                }
+                Spacer(Modifier.weight(1f))
+                // The log is this device's detail view, so it is a chevron
+                // rather than a third button competing with the other two.
+                Text(
+                    "Details  ›",
+                    color = t.accent,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(onClick = onOpenLog)
+                        .padding(horizontal = t.s3, vertical = t.s2),
+                )
             }
         }
     }

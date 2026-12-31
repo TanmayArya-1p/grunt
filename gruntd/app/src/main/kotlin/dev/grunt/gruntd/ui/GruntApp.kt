@@ -71,9 +71,10 @@ fun GruntApp(
     credentialsLoading: Boolean,
     biometricStatus: String,
     tailnetAddress: String?,
-    serverRunning: Boolean,
+    serverStatus: String,
     inboundCount: Long,
     lastInboundAt: Long?,
+    approvals: List<GruntViewModel.LogEntry>,
     onDeleteCredential: (StoredCredential) -> Unit,
     onRestartServer: () -> Unit,
     onEnrolBiometrics: () -> Unit,
@@ -83,10 +84,24 @@ fun GruntApp(
     onGrant: (dev.grunt.gruntd.Requirement) -> Unit,
     onRecheckPermissions: () -> Unit,
     onFinishOnboarding: () -> Unit,
+    onApproveRequest: () -> Unit,
+    onDenyRequest: () -> Unit,
 ) {
     val t = LocalGruntTokens.current
     val screen by vm.screen.collectAsState()
     val approvalMode by vm.settings.approvalMode.collectAsState()
+
+    // A pending request takes over the entire app. It is the one thing that
+    // matters while it is live, and it must not be reachable-around: a user who
+    // taps away to Settings and forgets has a request sitting until it expires.
+    val pending by dev.grunt.gruntd.ApprovalRequest.pending.collectAsState()
+    if (pending != null) {
+        ApprovalScreen(
+            onApprove = onApproveRequest,
+            onDeny = onDenyRequest,
+        )
+        return
+    }
 
     // First run shows the checklist instead of the app. Everything below assumes
     // the requirements have been seen, and a passkey request that arrives before
@@ -139,7 +154,7 @@ fun GruntApp(
 
     Scaffold(
         containerColor = t.bg,
-        topBar = { Header(running = serverRunning) },
+        topBar = { Header(status = serverStatus) },
         bottomBar = {
             Navigation(
                 current = if (screen == Screen.DEVICE_LOG) Screen.DEVICES else screen,
@@ -166,9 +181,13 @@ fun GruntApp(
             // into a nag. Settings states it once, where it is actionable.
             if (screen == Screen.DEVICE_LOG) {
                 val device = vm.logDevice()
-                if (device == null) {
-                    vm.select(Screen.DEVICES)
-                } else {
+                // Writing state during composition is the classic source of a
+                // tap that appears to do nothing. The fallback renders instead,
+                // and the navigation happens in an effect.
+                LaunchedEffect(device) {
+                    if (device == null) vm.select(Screen.DEVICES)
+                }
+                if (device != null) {
                     DeviceLogScreen(
                         device = device,
                         listenerAddress = tailnetAddress,
@@ -176,6 +195,7 @@ fun GruntApp(
                         inboundCount = inboundCount,
                         lastInboundAt = lastInboundAt,
                         events = vm.connectionLog.forDevice(device.id),
+                        approvals = approvals,
                         onClear = { vm.connectionLog.clear(device.id) },
                         onBack = { vm.select(Screen.DEVICES) },
                     )
@@ -197,7 +217,6 @@ fun GruntApp(
                             vm = vm,
                             listenerAddress = tailnetAddress,
                             listenerPort = AuthenticatorService.PORT,
-                            serverRunning = serverRunning,
                             inboundCount = inboundCount,
                             lastInboundAt = lastInboundAt,
                         )
@@ -206,10 +225,6 @@ fun GruntApp(
                             loading = credentialsLoading,
                             onDelete = onDeleteCredential,
                         )
-                        Screen.LOG -> {
-                            val events by vm.log.collectAsState()
-                            LogScreen(events) { vm.clearLog() }
-                        }
                         Screen.SETTINGS -> SettingsScreen(
                             vm = vm,
                             biometricStatus = biometricStatus,
@@ -230,19 +245,18 @@ fun GruntApp(
 private val TOP_LEVEL_TABS = listOf(
     Screen.DEVICES,
     Screen.CREDENTIALS,
-    Screen.LOG,
     Screen.SETTINGS,
 )
 
 /**
- * The header: the app name and whether the authenticator is listening.
+ * The header: the mascot, the app name, and what the authenticator is doing.
  *
  * No per-screen subtitle. "1 device" and "0 events" restated what the screen
  * below already showed, and a header that changes on every swipe draws the eye
  * away from the content.
  */
 @Composable
-private fun Header(running: Boolean) {
+private fun Header(status: String) {
     val t = LocalGruntTokens.current
     Column(
         Modifier
@@ -259,7 +273,7 @@ private fun Header(running: Boolean) {
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
-            StatusDot(running)
+            StatusDot(status)
         }
     }
     Rule()
@@ -290,11 +304,8 @@ private fun Navigation(
             NavDestination("Devices", Icons.Filled.Computer, current == Screen.DEVICES) {
                 onSelect(Screen.DEVICES)
             }
-            NavDestination("Keys", Icons.Filled.Key, current == Screen.CREDENTIALS) {
+            NavDestination("Passkeys", Icons.Filled.Key, current == Screen.CREDENTIALS) {
                 onSelect(Screen.CREDENTIALS)
-            }
-            NavDestination("Activity", Icons.Filled.History, current == Screen.LOG) {
-                onSelect(Screen.LOG)
             }
             NavDestination("Settings", Icons.Filled.Settings, current == Screen.SETTINGS) {
                 onSelect(Screen.SETTINGS)
@@ -326,21 +337,42 @@ private fun androidx.compose.foundation.layout.RowScope.NavDestination(
     )
 }
 
-/** A dot and a word. The address itself is on the Devices screen. */
+/**
+ * A dot and a word, from the service's own status string.
+ *
+ * "listening" is the only state that earns green. Everything else — starting,
+ * stopped, failed — is amber or grey, because a user who sees green and then
+ * gets no signature has been actively misled.
+ */
 @Composable
-private fun StatusDot(running: Boolean) {
+private fun StatusDot(status: String) {
     val t = LocalGruntTokens.current
+    val listening = status.startsWith("listening", ignoreCase = true)
+    val failed = status.startsWith("failed", ignoreCase = true)
+
+    val colour = when {
+        listening -> t.ok
+        failed -> t.danger
+        else -> t.warn
+    }
+    val label = when {
+        listening -> "Listening"
+        failed -> "Failed"
+        status == "not started" -> "Starting"
+        else -> status.take(20)
+    }
+
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier
                 .size(9.dp)
                 .clip(RoundedCornerShape(5.dp))
-                .background(if (running) t.ok else t.muted),
+                .background(colour),
         )
         Spacer(Modifier.width(t.s2))
         Text(
-            if (running) "Listening" else "Stopped",
-            color = if (running) t.ok else t.muted,
+            label,
+            color = colour,
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
         )

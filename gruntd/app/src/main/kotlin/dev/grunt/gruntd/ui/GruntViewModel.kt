@@ -15,7 +15,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /** Which screen is showing. */
-enum class Screen { DEVICES, CREDENTIALS, LOG, SETTINGS, DEVICE_LOG }
+/**
+ * The app's destinations.
+ *
+ * Three tabs, not four. An earlier version had a separate Activity screen for
+ * approval decisions, which answered the same question as a device's own log
+ * ("did the request arrive, and what happened to it") but worse, because it was
+ * not scoped to a device and not persisted.
+ */
+enum class Screen { DEVICES, CREDENTIALS, SETTINGS, DEVICE_LOG }
 
 /**
  * The app's state holder.

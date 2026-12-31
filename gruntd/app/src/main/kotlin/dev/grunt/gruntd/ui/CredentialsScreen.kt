@@ -1,5 +1,9 @@
 package dev.grunt.gruntd.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -50,7 +54,7 @@ fun CredentialsScreen(
             .padding(t.s4),
     ) {
         SectionHeader(
-            "Credentials",
+            "Passkeys",
             trailing = { Text("${credentials.size}", color = t.muted, fontSize = 15.sp) },
         )
         VSpace(3)
@@ -58,7 +62,10 @@ fun CredentialsScreen(
         when {
             loading -> Caption("Loading…")
             credentials.isEmpty() -> {
-                Notice("No passkeys yet.", color = t.muted)
+                Notice(
+                "No passkeys yet. A site will ask this phone to create one.",
+                color = t.muted,
+            )
             }
             else -> credentials.forEach { credential ->
                 CredentialCard(credential) { pendingDelete = credential }
@@ -116,17 +123,29 @@ private fun CredentialCard(credential: StoredCredential, onDelete: () -> Unit) {
             VSpace(3)
             Rule()
             VSpace(3)
-            LabeledRow("Key alias", credential.keyAlias)
-            LabeledRow("Sign count", credential.signCount.toString())
             if (credential.createdAt > 0) {
-                LabeledRow("Created", formatDate(credential.createdAt))
+                LabeledRow("Created", formatDate(credential.createdAt), last = true)
             }
-            if (credential.userHandle.isNotEmpty()) {
-                LabeledRow("User", hex(credential.userHandle))
-            }
-            VSpace(3)
-            Row {
-                SecondaryButton("Delete", color = t.danger, onClick = onDelete)
+
+            VSpace(2)
+            // Delete is a quiet text action, not a button on the card face. A
+            // destructive action on irreplaceable key material should not be the
+            // most prominent thing on the row, and it should not be one stray
+            // tap away either; the dialog behind it does the confirming.
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                Text(
+                    "Delete",
+                    color = t.muted,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(onClick = onDelete)
+                        .padding(horizontal = t.s3, vertical = t.s2),
+                )
             }
         }
     }

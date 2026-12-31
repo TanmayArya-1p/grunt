@@ -43,6 +43,7 @@ fun DeviceLogScreen(
     inboundCount: Long,
     lastInboundAt: Long?,
     events: List<ConnectionEvent>,
+    approvals: List<GruntViewModel.LogEntry>,
     onClear: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -112,7 +113,6 @@ fun DeviceLogScreen(
                 VSpace(3)
                 Rule()
                 VSpace(2)
-                LabeledRow("Endpoint", device.endpoint)
                 LabeledRow("Inbound calls", inboundCount.toString())
                 LabeledRow(
                     "Last from laptop",
@@ -152,6 +152,55 @@ fun DeviceLogScreen(
         } else {
             events.forEach { event ->
                 EventRow(event)
+                Rule()
+            }
+        }
+
+        // Approval decisions live here rather than on a separate tab. "Did the
+        // request arrive" and "was it approved" are one investigation, and
+        // splitting them across two screens made both harder to read.
+        VSpace(4)
+        SectionHeader(
+            "Approvals",
+            trailing = {
+                if (approvals.isNotEmpty()) {
+                    Text("${approvals.size}", color = t.muted, fontSize = 14.sp)
+                }
+            },
+        )
+        VSpace(2)
+
+        if (approvals.isEmpty()) {
+            Caption("No signatures signed for this device yet.")
+        } else {
+            approvals.forEach { entry ->
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = t.s3),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
+                            .format(java.util.Date(entry.at)),
+                        color = t.inkSoft,
+                        fontSize = 14.sp,
+                    )
+                    Spacer(Modifier.width(t.s3))
+                    Text(
+                        entry.rpId,
+                        color = t.ink,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Pill(
+                        if (entry.cached) "Cached" else entry.outcome.replaceFirstChar { it.uppercase() },
+                        when {
+                            !entry.cached && entry.outcome == "approved" -> t.ok
+                            entry.cached -> t.warn
+                            else -> t.danger
+                        },
+                    )
+                }
                 Rule()
             }
         }

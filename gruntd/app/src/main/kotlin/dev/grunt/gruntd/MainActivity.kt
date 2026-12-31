@@ -116,9 +116,10 @@ class MainActivity : FragmentActivity() {
                     credentialsLoading = loading,
                     biometricStatus = BiometricSupport.describe(this),
                     tailnetAddress = AuthenticatorService.tailnetAddress(),
-                    serverRunning = serverEnabled,
+                    serverStatus = AuthenticatorService.lastStatus,
                     inboundCount = inboundCount,
                     lastInboundAt = lastInboundAt,
+                    approvals = vm.log.collectAsState().value,
                     onDeleteCredential = { credential ->
                         // Fire and forget: the list reloads when the token bumps,
                         // and a CoroutineScope tied to the composition would be
@@ -158,6 +159,15 @@ class MainActivity : FragmentActivity() {
                         }
                     },
                     onRecheckPermissions = { requirements = PermissionCheck.all(this) },
+                    onApproveRequest = {
+                        // Wired straight to the gate. The in-app buttons and the
+                        // shake gesture reach the same code, so there is one
+                        // place that decides what approval means.
+                        ShakeApprovalGate.approveOutstanding()
+                    },
+                    onDenyRequest = {
+                        ShakeApprovalGate.denyOutstanding()
+                    },
                     onFinishOnboarding = {
                         // Only leaves the checklist once nothing essential is
                         // missing, so the app cannot be started into a state

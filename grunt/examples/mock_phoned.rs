@@ -96,10 +96,11 @@ impl GruntTransport for MockPhone {
                     Ok(FrameType::Init) | Ok(FrameType::Keepalive) => {}
                     Ok(FrameType::Cancel) => return,
                     _ => {
-                        let _ = tx.send(Err(tonic::Status::invalid_argument(
-                            "unsupported or unspecified frame type",
-                        )))
-                        .await;
+                        let _ = tx
+                            .send(Err(tonic::Status::invalid_argument(
+                                "unsupported or unspecified frame type",
+                            )))
+                            .await;
                         return;
                     }
                 }

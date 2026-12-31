@@ -354,7 +354,10 @@ mod tests {
         phone.cancel(7);
         // Port 1 has nothing listening, so a real dial would be Unreachable.
         // Denied proves the cancellation short-circuit ran first.
-        assert!(matches!(phone.transact(7, &[0x04]), Err(PhoneError::Denied)));
+        assert!(matches!(
+            phone.transact(7, &[0x04]),
+            Err(PhoneError::Denied)
+        ));
     }
 
     #[test]
@@ -366,7 +369,10 @@ mod tests {
             phone.transact(8, &[0x04]),
             Err(PhoneError::Unreachable(_)) | Err(PhoneError::Timeout)
         ));
-        assert!(matches!(phone.transact(7, &[0x04]), Err(PhoneError::Denied)));
+        assert!(matches!(
+            phone.transact(7, &[0x04]),
+            Err(PhoneError::Denied)
+        ));
     }
 
     #[test]
@@ -374,7 +380,10 @@ mod tests {
         let mut phone = offline_phone();
         phone.cancel(7);
         phone.cancel(7);
-        assert!(matches!(phone.transact(7, &[0x04]), Err(PhoneError::Denied)));
+        assert!(matches!(
+            phone.transact(7, &[0x04]),
+            Err(PhoneError::Denied)
+        ));
     }
 
     #[test]

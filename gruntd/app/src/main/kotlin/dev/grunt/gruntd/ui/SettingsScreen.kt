@@ -66,39 +66,6 @@ fun SettingsScreen(
             .verticalScroll(rememberScrollState())
             .padding(t.s4),
     ) {
-        // ---------------------------------------------------------- appearance
-        SectionHeader("Appearance")
-        VSpace(3)
-        ChoiceRow(
-            label = "Theme",
-            options = listOf("SYSTEM" to "System", "DARK" to "Dark", "LIGHT" to "Light"),
-            selected = themeMode,
-            onSelect = { vm.settings.setThemeMode(it) },
-        )
-
-        VSpace(4)
-
-        // ---------------------------------------------------------- connection
-        SectionHeader("Connection")
-        VSpace(3)
-        Panel {
-            Column {
-                LabeledRow("Status", serverStatus, valueColor = if (serverStatus.startsWith("listening")) t.ok else t.muted)
-                LabeledRow("Tailnet", tailnetAddress ?: "none", valueColor = if (tailnetAddress != null) t.ink else t.warn)
-                LabeledRow("Port", dev0Port(devices.firstOrNull()?.port))
-                LabeledRow("Devices", devices.size.toString())
-                VSpace(3)
-                Row(horizontalArrangement = Arrangement.spacedBy(t.s2)) {
-                    SecondaryButton("Restart", onClick = onRestartServer)
-                    if (devices.isNotEmpty()) {
-                        SecondaryButton("Check") { vm.checkConnection(devices.first()) }
-                    }
-                }
-            }
-        }
-
-        VSpace(4)
-
         // ------------------------------------------------------------- approval
         SectionHeader("Approval")
         VSpace(3)
@@ -158,28 +125,85 @@ fun SettingsScreen(
 
         SectionHeader("Approval window")
         VSpace(3)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Slider(
-                value = cacheMinutes.toFloat(),
-                onValueChange = { vm.settings.setCacheWindowMinutes(it.toInt()) },
-                valueRange = 0f..60f,
-                steps = 11,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(t.s3))
-            Text(
-                if (cacheMinutes == 0) "off" else "${cacheMinutes}m",
-                color = t.accent,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.width(40.dp),
+
+        // Discrete stops rather than a continuous slider. The setting has a
+        // security consequence, and a smooth 0-60 range put "off" and "an hour
+        // of silent signatures" on one axis with no break and no friction.
+        val stops = listOf(0, 5, 15, 60)
+        Row(horizontalArrangement = Arrangement.spacedBy(t.s2)) {
+            stops.forEach { minutes ->
+                val selected = minutes == cacheMinutes
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(t.radius))
+                        .background(
+                            if (selected) t.accent.copy(alpha = 0.16f) else Color.Transparent,
+                        )
+                        .border(
+                            1.dp,
+                            if (selected) t.accent else t.line,
+                            RoundedCornerShape(t.radius),
+                        )
+                        .clickable { vm.settings.setCacheWindowMinutes(minutes) }
+                        .padding(horizontal = t.s4, vertical = t.s2),
+                ) {
+                    Text(
+                        if (minutes == 0) "Off" else "${minutes}m",
+                        color = if (selected) t.accent else t.inkSoft,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+
+        VSpace(3)
+        // Says what the current value means, rather than describing the
+        // mechanism. "15 minutes" is not self-explanatory.
+        Text(
+            when (cacheMinutes) {
+                0 -> "Every signature asks for your fingerprint."
+                else -> "After you approve once, signatures for the same site " +
+                    "for the next $cacheMinutes minutes do not ask again."
+            },
+            color = t.inkSoft,
+            fontSize = 15.sp,
+            lineHeight = 21.sp,
+        )
+
+        if (cacheMinutes >= 60) {
+            VSpace(3)
+            Notice(
+                "An hour is a long time. Anyone with your laptop can obtain " +
+                    "signatures for every site you have approved, without you.",
+                color = t.warn,
             )
         }
-        Caption("One approval per site covers further signatures within this window.")
 
         VSpace(4)
 
         // -------------------------------------------------------------- server
+        // ---------------------------------------------------------- connection
+        SectionHeader("Connection")
+        VSpace(3)
+        Panel {
+            Column {
+                LabeledRow("Status", serverStatus, valueColor = if (serverStatus.startsWith("listening")) t.ok else t.muted)
+                LabeledRow("Tailnet", tailnetAddress ?: "none", valueColor = if (tailnetAddress != null) t.ink else t.warn)
+                LabeledRow("Port", dev0Port(devices.firstOrNull()?.port))
+                LabeledRow("Devices", devices.size.toString())
+                VSpace(3)
+                Row(horizontalArrangement = Arrangement.spacedBy(t.s2)) {
+                    SecondaryButton("Restart", onClick = onRestartServer)
+                    if (devices.isNotEmpty()) {
+                        SecondaryButton("Check") { vm.checkConnection(devices.first()) }
+                    }
+                }
+            }
+        }
+
+        VSpace(4)
+
         SectionHeader("Authenticator")
         VSpace(3)
         Panel {
@@ -198,17 +222,6 @@ fun SettingsScreen(
 
         VSpace(4)
 
-        // --------------------------------------------------------------- about
-        SectionHeader("About")
-        VSpace(3)
-        Panel {
-            Column {
-                LabeledRow("App", "gruntd 0.1.0")
-                LabeledRow("Transport", "gRPC over tailnet")
-                LabeledRow("Keys", "Hardware keystore")
-                LabeledRow("Protocol", "CTAP 2.1")
-            }
-        }
     }
 }
 
