@@ -193,7 +193,14 @@ class Ctap2Core(
             cosePublicKey = null,
         )
 
-        val signature = sign(credential.keyAlias, authData + parsed.clientDataHash)
+        // Approval and signature are one operation: a hardware key will not sign
+        // on a bare "user said yes".
+        val signature = awaitApprovalAndSign(
+            rpId = parsed.rpId,
+            origin = parsed.rpId,
+            alias = credential.keyAlias,
+            data = authData + parsed.clientDataHash,
+        ) ?: throw CtapError(CtapStatus.OPERATION_DENIED)
 
         // Persist the counter BEFORE returning. A counter that goes backwards
         // between assertions looks like a cloned authenticator to an RP, and
@@ -256,14 +263,59 @@ class Ctap2Core(
         }
     }
 
-    private fun sign(alias: String, data: ByteArray): ByteArray {
-        val signature = keys.prepareSignature(alias, data)
+    /**
+     * Run the approval gate and produce a signature over [data].
+     *
+     * When the gate can bind the prompt to the key operation
+     * ([SigningApprovalGate]), that is used: a hardware key created with
+     * `setUserAuthenticationRequired(true)` will not sign otherwise, failing
+     * with `KEY_USER_NOT_AUTHENTICATED` even after a valid fingerprint.
+     *
+     * The plain [ApprovalGate.approve] path exists for gates that cannot bind
+     * (and for tests), and is only correct for keys that do not require
+     * per-use authentication.
+     *
+     * @return the signature, or null if the user did not approve.
+     */
+    private fun awaitApprovalAndSign(
+        rpId: String,
+        origin: String,
+        alias: String,
+        data: ByteArray,
+    ): ByteArray? {
+        // Arm the signature first: the gate needs it to bind the prompt.
+        val armed = try {
+            keys.prepareSignature(alias, data)
+        } catch (e: NoSecureHardwareException) {
+            throw CtapError(CtapStatus.INVALID_CREDENTIAL)
+        }
+
+        if (approvalGate is SigningApprovalGate) {
+            return try {
+                approvalGate.approveAndSign(rpId, origin, armed)
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+                null
+            } catch (e: Throwable) {
+                null
+            }
+        }
+
+        // Fallback: ask for approval, then sign with the already-armed object.
+        val approved = try {
+            approvalGate.approve(rpId, origin)
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
+        } catch (e: Throwable) {
+            false
+        }
+        if (!approved) return null
+
         return try {
-            signature.sign()
+            armed.sign()
         } catch (e: java.security.SignatureException) {
-            // A keystore key refused to sign: usually no biometric token, or
-            // the key was invalidated by a new enrolment.
-            throw CtapError(CtapStatus.OPERATION_DENIED)
+            null
         }
     }
 

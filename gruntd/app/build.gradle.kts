@@ -105,7 +105,11 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     // Biometric approval: this is the R2 gate, one prompt per assertion.
+    // `FragmentActivity` comes from appcompat via the fragment dependency,
+    // which BiometricPrompt requires.
     implementation("androidx.biometric:biometric:1.2.0-alpha05")
+    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("androidx.fragment:fragment-ktx:1.8.2")
 
     // gRPC runtime + generated stubs.
     //

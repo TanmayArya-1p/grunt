@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The app theme.
+
+  A plain Material parent is required for FragmentActivity, which BiometricPrompt
+  needs. Colors are set in Compose rather than here; this file exists so the
+  activity has a valid theme at all, and so the window background matches the
+  Compose canvas and does not flash white on launch.
+
+  #1b1b1e is the Chirpy canvas color; see the design library's tokens.
+-->
+<resources>
+    <style name="Theme.Gruntd" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/grunt_canvas</item>
+        <item name="android:statusBarColor">@color/grunt_canvas</item>
+        <item name="android:navigationBarColor">@color/grunt_canvas</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

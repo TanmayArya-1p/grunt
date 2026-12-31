@@ -133,8 +133,8 @@ class EncryptedStoreTest {
     }
 
     @Test    fun `two writes of the same data produce different bytes`() {
-        // A random nonce per write, so an observer cannot tell whether the
-        // store changed without decrypting it.
+        // The platform generates a fresh nonce per write, so an observer cannot
+        // tell whether the store changed without decrypting it.
         val dir = tempDir()
         val cipher = realCipher()
         val a = store(dir, cipher)
@@ -144,6 +144,29 @@ class EncryptedStoreTest {
         b.put(cred(2))
         val second = java.io.File(dir, "credentials.bin").readBytes()
         assertTrue(!first.contentEquals(second))
+    }
+
+    @Test
+    fun `the nonce is taken from the cipher, as the Keystore requires`() {
+        // Android's Keystore refuses a caller-supplied GCM IV, so the encoder
+        // must let the platform choose it and read it back. Two seals of the
+        // same plaintext must therefore differ in the nonce bytes.
+        val cipher = realCipher()
+        val a = cipher.seal(byteArrayOf(1, 2, 3))
+        val b = cipher.seal(byteArrayOf(1, 2, 3))
+
+        val nonceA = a.copyOfRange(8, 8 + AesGcmPayloadCipher.NONCE_SIZE)
+        val nonceB = b.copyOfRange(8, 8 + AesGcmPayloadCipher.NONCE_SIZE)
+        assertTrue(!nonceA.contentEquals(nonceB), "each seal must use a fresh nonce")
+    }
+
+    @Test
+    fun `the stored nonce is the one decryption uses`() {
+        // Round trip proves the header nonce survives and is what open() feeds
+        // back to the cipher; if the two disagreed, the tag would fail.
+        val cipher = realCipher()
+        val payload = cipher.seal("hello".toByteArray())
+        assertTrue(cipher.open(payload).contentEquals("hello".toByteArray()))
     }
 
     // --------------------------------------------------------- authentication

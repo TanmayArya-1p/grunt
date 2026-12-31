@@ -65,3 +65,9 @@ tonic-build = "0.14"
 tonic-prost-build = "0.14"
 # PROTOC is not assumed installed; build.rs uses the vendored binary.
 protoc-bin-vendored = "3"
+
+[dev-dependencies]
+# Used only by the examples that verify the phone's output cryptographically:
+# a signature that does not verify is worthless however well-formed the CBOR is.
+ring = "0.17"
+sha2 = "0.10"

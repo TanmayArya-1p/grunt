@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Colors from the Chirpy design style's tokens.css. Kept in XML as well as
+     Compose because the window background is set before Compose starts. -->
+<resources>
+    <!-- The canvas color, token bg in tokens.css. -->
+    <color name="grunt_canvas">#FF1B1B1E</color>
+</resources>

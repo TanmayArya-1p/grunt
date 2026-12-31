@@ -2,7 +2,6 @@ package dev.grunt.gruntd
 
 import android.os.Bundle
 import android.util.Log
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -19,8 +18,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.fragment.app.FragmentActivity
+import io.grpc.Grpc
+import io.grpc.InsecureServerCredentials
 import io.grpc.Server
-import io.grpc.ServerBuilder
 import java.io.File
 import java.net.Inet4Address
 import java.net.NetworkInterface
@@ -35,7 +36,7 @@ import java.net.NetworkInterface
  * The UI is deliberately a status readout rather than anything decorative: the
  * approval prompt is the real interface, and it is not built yet.
  */
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     private var server: Server? = null
     private var status by mutableStateOf("starting…")
@@ -91,14 +92,23 @@ class MainActivity : ComponentActivity() {
         )
 
         val core = Ctap2Core(
-            approvalGate = DenyAllApprovalGate(),
+            // The real R2 gate: one biometric prompt per signature.
+            approvalGate = BiometricApprovalGate(this),
             keys = StrongBoxKeys(),
             credentials = credentials,
         )
 
         val service = GruntTransportService(core)
 
-        val bound = ServerBuilder.forPort(PORT)
+        // `ServerBuilder.forPort` is deprecated and throws on Android; the
+        // replacement is `Grpc.newServerBuilderForPort`, which picks the
+        // transport from whatever provider is on the classpath (grpc-okhttp
+        // ships one).
+        //
+        // Plaintext credentials, for now. mTLS is a later step; until it is in
+        // place the tailnet interface is the only reachable path, which is why
+        // binding the wildcard address is acceptable. See INTERFACES.md.
+        val bound = Grpc.newServerBuilderForPort(PORT, InsecureServerCredentials.create())
             .addService(service)
             .build()
             .start()
@@ -110,13 +120,26 @@ class MainActivity : ComponentActivity() {
         return buildString {
             appendLine("listening on port $PORT")
             appendLine("tailnet: $address")
-            appendLine("credentials: ${credentials.all().size}")
+            appendLine("credential store: ${credentials.all().size} credential(s)")
+            appendLine("biometrics: ${BiometricSupport.describe(this@MainActivity)}")
             appendLine()
-            // Honest about the state: the approval gate is a deny-all stub, so
-            // nothing can be signed yet. Saying otherwise would be a lie the
-            // user might believe.
-            appendLine("approval gate: DENY-ALL (not wired to biometrics yet)")
-            appendLine("nothing can be signed until the gate is replaced")
+            appendLine("approval gate: ACTIVE")
+            appendLine("each signature asks for your fingerprint")
+        }
+    }
+
+    /**
+     * The biometric state can change while the app is in the background (the
+     * user can enrol a finger), so it is re-read on resume rather than only at
+     * startup.
+     */
+    override fun onResume() {
+        super.onResume()
+        if (server != null) {
+            status = status.replaceAfter(
+                "biometrics: ",
+                BiometricSupport.describe(this),
+            )
         }
     }
 

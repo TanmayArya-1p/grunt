@@ -48,6 +48,32 @@ fun interface ApprovalGate {
 }
 
 /**
+ * An approval gate that can authorise a specific key operation.
+ *
+ * Hardware-backed keys created with `setUserAuthenticationRequired(true)` do not
+ * accept a bare "the user said yes": the platform requires the signature to be
+ * bound to the authentication, which on Android means passing a `CryptoObject`
+ * to the prompt and signing inside its success callback. A gate that cannot do
+ * that produces `KEY_USER_NOT_AUTHENTICATED` from the Keystore even after a
+ * perfectly good fingerprint.
+ *
+ * [Ctap2Core] uses this when the gate implements it, and falls back to
+ * [ApprovalGate.approve] otherwise.
+ */
+interface SigningApprovalGate : ApprovalGate {
+    /**
+     * Show the approval prompt bound to [signature], then produce it.
+     *
+     * The implementation must run `signature.sign()` only after the prompt
+     * succeeds, while the key is still authorised.
+     *
+     * @param signature an already-armed `Signature` over the bytes to sign.
+     * @return the signature bytes, or null if the user did not approve.
+     */
+    fun approveAndSign(rpId: String, origin: String, signature: java.security.Signature): ByteArray?
+}
+
+/**
  * An [ApprovalGate] that always denies.
  *
  * The safe default: if no real gate has been installed, nothing signs. Use this

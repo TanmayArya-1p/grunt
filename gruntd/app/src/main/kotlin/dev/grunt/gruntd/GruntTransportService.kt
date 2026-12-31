@@ -127,6 +127,18 @@ class GruntTransportService(
             }
             try {
                 handler(request)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // The core is supposed to return CTAP2 error statuses rather
+                // than throw. If something escapes anyway, log it here: the
+                // gRPC status that reaches the laptop carries no stack, so
+                // without this the failure is invisible.
+                android.util.Log.e(TAG, "core.handle threw", e)
+                throw Status.INTERNAL
+                    .withDescription("authenticator failed: ${e::class.simpleName}: ${e.message}")
+                    .withCause(e)
+                    .asException()
             } finally {
                 keepalives.cancel()
             }
@@ -155,6 +167,9 @@ class GruntTransportService(
             .build()
 
     companion object {
+        /** Log tag for failures that would otherwise be invisible. */
+        const val TAG = "gruntd"
+
         /** CTAPHID channel ids are 4 bytes; the wire field is 8, zero-padded. */
         const val TRANSACTION_ID_BYTES = 8
 
