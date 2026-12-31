@@ -59,65 +59,55 @@ fun SettingsScreen(
             .padding(t.s4),
     ) {
         // ---------------------------------------------------------- appearance
-        SectionHeader("appearance")
+        SectionHeader("Appearance")
         VSpace(3)
         ChoiceRow(
-            label = "theme",
+            label = "Theme",
             options = listOf("SYSTEM" to "System", "DARK" to "Dark", "LIGHT" to "Light"),
             selected = themeMode,
             onSelect = { vm.settings.setThemeMode(it) },
         )
-        VSpace(2)
-        Caption("Chirpy is a dark-first style; light mode is a faithful inversion rather than the dark palette on white.")
 
-        VSpace(5)
+        VSpace(4)
 
         // ---------------------------------------------------------- connection
-        SectionHeader("connection")
+        SectionHeader("Connection")
         VSpace(3)
-        Card {
+        Panel {
             Column {
-                LabeledRow("status", serverStatus, valueColor = if (serverStatus.startsWith("listening")) t.ok else t.muted)
-                LabeledRow("tailnet", tailnetAddress ?: "no tailnet address", valueColor = if (tailnetAddress != null) t.ink else t.warn)
-                LabeledRow("port", dev0Port(devices.firstOrNull()?.port))
-                LabeledRow("devices", devices.size.toString())
+                LabeledRow("Status", serverStatus, valueColor = if (serverStatus.startsWith("listening")) t.ok else t.muted)
+                LabeledRow("Tailnet", tailnetAddress ?: "none", valueColor = if (tailnetAddress != null) t.ink else t.warn)
+                LabeledRow("Port", dev0Port(devices.firstOrNull()?.port))
+                LabeledRow("Devices", devices.size.toString())
                 VSpace(3)
                 Row(horizontalArrangement = Arrangement.spacedBy(t.s2)) {
-                    SecondaryButton("restart listener", onClick = onRestartServer)
+                    SecondaryButton("Restart", onClick = onRestartServer)
                     if (devices.isNotEmpty()) {
-                        SecondaryButton("check first device") { vm.checkConnection(devices.first()) }
+                        SecondaryButton("Check") { vm.checkConnection(devices.first()) }
                     }
                 }
             }
         }
-        VSpace(2)
-        Caption(
-            "The listener binds the wildcard address and is reachable over the " +
-                "tailnet. mTLS is not in place yet, so anything on your tailnet " +
-                "can reach it."
-        )
 
-        VSpace(5)
+        VSpace(4)
 
         // ------------------------------------------------------------- approval
-        SectionHeader("approval")
+        SectionHeader("Approval")
         VSpace(3)
 
         if (autoApprove) {
             Notice(
-                "Signatures are granted without asking. This is for unattended " +
-                    "use and it removes the requirement that every signature is " +
-                    "confirmed by you. Turn it off to restore the fingerprint " +
-                    "prompt.",
+                "Signatures are granted without asking. Turn this off to require " +
+                    "your fingerprint.",
                 color = t.warn,
             )
             VSpace(3)
         }
 
-        Card {
+        Panel {
             Column {
                 ToggleRow(
-                    label = "sign without asking",
+                    label = "Sign without asking",
                     detail = if (autoApprove) {
                         "Any process on your tailnet can obtain a signature."
                     } else {
@@ -130,20 +120,14 @@ fun SettingsScreen(
                 VSpace(3)
                 Rule()
                 VSpace(3)
-                LabeledRow("biometrics", biometricStatus, valueColor = if (biometricStatus == "enrolled") t.ok else t.warn)
+                LabeledRow("Biometrics", biometricStatus, valueColor = if (biometricStatus == "enrolled") t.ok else t.warn)
             }
         }
 
         VSpace(4)
 
-        SectionHeader("approval window")
+        SectionHeader("Approval window")
         VSpace(3)
-        Caption(
-            "After one approval for a site, further signatures for that same " +
-                "site within this window are not asked for again. The window is " +
-                "wall-clock and per-site; nothing extends it."
-        )
-        VSpace(2)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Slider(
                 value = cacheMinutes.toFloat(),
@@ -156,22 +140,23 @@ fun SettingsScreen(
             Text(
                 if (cacheMinutes == 0) "off" else "${cacheMinutes}m",
                 color = t.accent,
-                fontSize = 14.sp,
+                fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.width(40.dp),
             )
         }
+        Caption("One approval per site covers further signatures within this window.")
 
-        VSpace(5)
+        VSpace(4)
 
         // -------------------------------------------------------------- server
-        SectionHeader("authenticator")
+        SectionHeader("Authenticator")
         VSpace(3)
-        Card {
+        Panel {
             Column {
                 ToggleRow(
-                    label = "run in the background",
-                    detail = "Keeps the authenticator reachable when the app is not on screen.",
+                    label = "Run in the background",
+                    detail = "Keeps the phone reachable when the app is closed.",
                     checked = serverEnabled,
                     onCheckedChange = {
                         vm.settings.setServerEnabled(it)
@@ -181,25 +166,19 @@ fun SettingsScreen(
             }
         }
 
-        VSpace(5)
+        VSpace(4)
 
         // --------------------------------------------------------------- about
-        SectionHeader("about")
+        SectionHeader("About")
         VSpace(3)
-        Card {
+        Panel {
             Column {
-                LabeledRow("app", "gruntd 0.1.0")
-                LabeledRow("transport", "gRPC over the tailnet")
-                LabeledRow("keys", "hardware-backed keystore")
-                LabeledRow("protocol", "CTAP 2.1 / WebAuthn")
+                LabeledRow("App", "gruntd 0.1.0")
+                LabeledRow("Transport", "gRPC over tailnet")
+                LabeledRow("Keys", "Hardware keystore")
+                LabeledRow("Protocol", "CTAP 2.1")
             }
         }
-        VSpace(3)
-        Caption(
-            "grunt is a personal passkey authenticator. The laptop presents a " +
-                "virtual security key; this phone holds the keys. See the " +
-                "project's INTERFACES.md for what is and is not guaranteed."
-        )
     }
 }
 
@@ -220,7 +199,7 @@ private fun ChoiceRow(
 ) {
     val t = LocalGruntTokens.current
     Column {
-        Text(label, color = t.muted, fontSize = 13.sp)
+        Text(label, color = t.muted, fontSize = 15.sp)
         VSpace(2)
         Row(horizontalArrangement = Arrangement.spacedBy(t.s2)) {
             options.forEach { (value, display) ->
@@ -240,7 +219,7 @@ private fun ChoiceRow(
                     Text(
                         display,
                         color = if (isSelected) t.onAccent else t.inkSoft,
-                        fontSize = 13.sp,
+                        fontSize = 15.sp,
                     )
                 }
             }
@@ -263,9 +242,9 @@ private fun ToggleRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(label, color = if (warn) t.warn else t.ink, fontSize = 14.sp)
+            Text(label, color = if (warn) t.warn else t.ink, fontSize = 16.sp)
             VSpace(1)
-            Text(detail, color = t.muted, fontSize = 12.sp, lineHeight = 16.sp)
+            Text(detail, color = t.muted, fontSize = 16.sp, lineHeight = 16.sp)
         }
         Spacer(Modifier.width(t.s3))
         Switch(checked = checked, onCheckedChange = onCheckedChange)

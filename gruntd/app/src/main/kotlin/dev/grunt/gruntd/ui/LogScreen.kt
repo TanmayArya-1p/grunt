@@ -1,5 +1,8 @@
 package dev.grunt.gruntd.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.text.SimpleDateFormat
@@ -40,14 +44,17 @@ fun LogScreen(
             .padding(t.s4),
     ) {
         SectionHeader(
-            "activity",
+            "Activity",
             trailing = {
                 if (entries.isNotEmpty()) {
                     Text(
-                        "clear",
+                        "Clear",
                         color = t.accent,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(start = t.s2),
+                        fontSize = 14.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { onClear() }
+                            .padding(horizontal = t.s2, vertical = t.s1),
                     )
                 }
             },
@@ -55,11 +62,7 @@ fun LogScreen(
         VSpace(3)
 
         if (entries.isEmpty()) {
-            Notice(
-                "Nothing yet. Each assertion this phone signs for appears here, " +
-                    "with the site it was for.",
-                color = t.muted,
-            )
+            Notice("No activity yet.", color = t.muted)
         } else {
             entries.forEach { entry ->
                 Row(
@@ -69,18 +72,19 @@ fun LogScreen(
                     Text(
                         formatTime(entry.at),
                         color = t.muted,
-                        fontSize = 11.sp,
+                        fontSize = 15.sp,
                         modifier = Modifier.width(64.dp),
                     )
                     Text(
                         entry.rpId,
                         color = t.ink,
-                        fontSize = 13.sp,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f),
                     )
                     Spacer(Modifier.width(t.s2))
                     Pill(
-                        if (entry.cached) "cached" else entry.outcome,
+                        if (entry.cached) "Cached" else entry.outcome.replaceFirstChar { it.uppercase() },
                         when {
                             !entry.cached && entry.outcome == "approved" -> t.ok
                             entry.cached -> t.warn
@@ -92,15 +96,6 @@ fun LogScreen(
             }
         }
 
-        VSpace(4)
-        if (entries.isNotEmpty()) {
-            SecondaryButton("clear activity", onClick = onClear)
-            VSpace(3)
-        }
-        Caption(
-            "Kept in memory only, and bounded to the most recent " +
-                "${GruntViewModel.MAX_LOG}. Restarting the app clears it.",
-        )
     }
 }
 

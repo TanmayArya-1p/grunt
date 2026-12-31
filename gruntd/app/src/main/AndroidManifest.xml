@@ -7,9 +7,11 @@
     <!-- The authenticator listens on the tailnet interface. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- Keeps the authenticator reachable while the app is not on screen. -->
+    <!-- Keeps the authenticator reachable while the app is not on screen.
+         dataSync: the peer is reached over the network, not over Bluetooth/USB,
+         which is what connectedDevice would require. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Not required on this device, but declaring it is what lets the app ask
@@ -26,11 +28,16 @@
         android:theme="@style/Theme.Gruntd">
 
         <!-- Owns the gRPC server and the CTAP2 core, so they survive the
-             activity being backgrounded. -->
+             activity being backgrounded.
+
+             `dataSync` rather than `connectedDevice`: connectedDevice is for
+             Bluetooth/USB/NFC peripherals and Android requires one of those
+             permissions to start it. Our peer is reached over the network, which
+             is what dataSync covers. -->
         <service
             android:name=".AuthenticatorService"
             android:exported="false"
-            android:foregroundServiceType="connectedDevice" />
+            android:foregroundServiceType="dataSync" />
 
         <activity
             android:name=".MainActivity"

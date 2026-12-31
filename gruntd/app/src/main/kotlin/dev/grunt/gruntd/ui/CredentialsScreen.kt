@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.grunt.gruntd.StoredCredential
@@ -49,35 +50,21 @@ fun CredentialsScreen(
             .padding(t.s4),
     ) {
         SectionHeader(
-            "credentials",
-            trailing = { Text("${credentials.size}", color = t.muted, fontSize = 12.sp) },
+            "Credentials",
+            trailing = { Text("${credentials.size}", color = t.muted, fontSize = 14.sp) },
         )
         VSpace(3)
 
         when {
-            loading -> Caption("loading…")
+            loading -> Caption("Loading…")
             credentials.isEmpty() -> {
-                Notice(
-                    "No passkeys yet. They appear here after a site registers one; " +
-                        "the laptop's browser or SSH will ask the phone to create it.",
-                    color = t.muted,
-                )
+                Notice("No passkeys yet.", color = t.muted)
             }
             else -> credentials.forEach { credential ->
                 CredentialCard(credential) { pendingDelete = credential }
                 VSpace(2)
             }
         }
-
-        VSpace(4)
-        SectionHeader("about")
-        VSpace(3)
-        Caption(
-            "Each passkey is a separate key in this phone's secure hardware. " +
-                "Nothing here can be copied off the device, and deleting a " +
-                "credential destroys its key, so the site will need to register " +
-                "again.",
-        )
     }
 
     pendingDelete?.let { credential ->
@@ -86,13 +73,13 @@ fun CredentialsScreen(
             title = { Text("Delete this passkey?", color = t.ink) },
             text = {
                 Column {
-                    Text(credential.rpId, color = t.accent, fontSize = 14.sp)
+                    Text(credential.rpId, color = t.accent, fontSize = 16.sp)
                     VSpace(2)
                     Text(
                         "The key is destroyed and cannot be recovered. You will " +
                             "need to register again on the site.",
                         color = t.inkSoft,
-                        fontSize = 13.sp,
+                        fontSize = 15.sp,
                     )
                 }
             },
@@ -113,33 +100,33 @@ fun CredentialsScreen(
 @Composable
 private fun CredentialCard(credential: StoredCredential, onDelete: () -> Unit) {
     val t = LocalGruntTokens.current
-    Card {
+    Panel {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(credential.rpId, color = t.ink, fontSize = 15.sp)
+                    Text(credential.rpId, color = t.ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                     Text(
                         shortId(credential.credentialId),
                         color = t.muted,
-                        fontSize = 11.sp,
+                        fontSize = 13.sp,
                     )
                 }
-                Pill("passkey", t.accent)
+                Pill("Passkey", t.accent)
             }
             VSpace(3)
             Rule()
             VSpace(3)
-            LabeledRow("key alias", credential.keyAlias)
-            LabeledRow("sign count", credential.signCount.toString())
+            LabeledRow("Key alias", credential.keyAlias)
+            LabeledRow("Sign count", credential.signCount.toString())
             if (credential.createdAt > 0) {
-                LabeledRow("created", formatDate(credential.createdAt))
+                LabeledRow("Created", formatDate(credential.createdAt))
             }
             if (credential.userHandle.isNotEmpty()) {
-                LabeledRow("user", hex(credential.userHandle))
+                LabeledRow("User", hex(credential.userHandle))
             }
             VSpace(3)
             Row {
-                SecondaryButton("delete", color = t.danger, onClick = onDelete)
+                SecondaryButton("Delete", color = t.danger, onClick = onDelete)
             }
         }
     }

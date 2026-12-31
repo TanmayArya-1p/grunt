@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  AnnotationMono, the Chirpy style's face.
+
+  The upstream font is a Nerd Font build and the full family is several
+  megabytes per weight, which is far too much to ship: the patched glyphs are
+  for terminals and nothing in this app draws them. These files are subsetted to
+  printable ASCII, Latin-1, general punctuation, arrows, box drawing and the
+  few symbols the UI uses, which comes to about 48 KB per weight instead of
+  roughly 1.5 MB.
+
+  Regenerate with fontTools if a new glyph is ever needed; see the project notes.
+-->
+<font-family xmlns:app="http://schemas.android.com/apk/res-auto">
+    <font
+        app:fontStyle="normal"
+        app:fontWeight="400"
+        app:font="@font/annotation_mono_regular" />
+    <font
+        app:fontStyle="normal"
+        app:fontWeight="500"
+        app:font="@font/annotation_mono_medium" />
+    <font
+        app:fontStyle="normal"
+        app:fontWeight="700"
+        app:font="@font/annotation_mono_bold" />
+</font-family>

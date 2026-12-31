@@ -1,0 +1,101 @@
+package dev.grunt.gruntd.data
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * One connection attempt against a device.
+ *
+ * @param at epoch millis, when the check ran.
+ * @param outcome what happened, in the words the detail view shows.
+ * @param detail the failure reason, or the round-trip time on success. Shown
+ *   only in the per-device log, never on the device list.
+ * @param ok whether it succeeded, for colouring and counting.
+ */
+data class ConnectionEvent(
+    val at: Long,
+    val outcome: String,
+    val detail: String,
+    val ok: Boolean,
+) {
+    /**
+     * `14:32:07.123` for display.
+     *
+     * Milliseconds are included because checks can be run back to back, and a
+     * log where every line reads the same second is useless for telling them
+     * apart.
+     */
+    fun time(): String =
+        SimpleDateFormat("HH:mm:ss.SSS", Locale.getDefault()).format(Date(at))
+
+    /** `2027-01-01 14:32:07`, for a full timestamp. */
+    fun timestamp(): String =
+        SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(at))
+
+    /** `just now`, `3m ago`, `2h ago`, `4d ago`. */
+    fun age(now: Long = System.currentTimeMillis()): String {
+        val seconds = ((now - at) / 1000).coerceAtLeast(0)
+        return when {
+            seconds < 10 -> "just now"
+            seconds < 60 -> "${seconds}s ago"
+            seconds < 3600 -> "${seconds / 60}m ago"
+            seconds < 86_400 -> "${seconds / 3600}h ago"
+            else -> "${seconds / 86_400}d ago"
+        }
+    }
+}
+
+/**
+ * Connection history, per device.
+ *
+ * In memory only, and bounded. This is a diagnostic aid: it answers "did that
+ * check actually run, and what did it say" without leaving the app, which
+ * matters because the failure is usually on the other machine and the phone is
+ * what the user is holding.
+ *
+ * Deliberately not persisted. A connection log that survives restarts invites
+ * being treated as an audit trail, and it is not one.
+ */
+class ConnectionLog {
+
+    private val byDevice = MutableStateFlow<Map<String, List<ConnectionEvent>>>(emptyMap())
+
+    /** All events for a device, newest first. */
+    fun events(deviceId: String): StateFlow<Map<String, List<ConnectionEvent>>> = byDevice.asStateFlow()
+
+    /** The events for one device, newest first. */
+    fun forDevice(deviceId: String): List<ConnectionEvent> = byDevice.value[deviceId] ?: emptyList()
+
+    /** The most recent event for a device, if any. */
+    fun latest(deviceId: String): ConnectionEvent? = byDevice.value[deviceId]?.firstOrNull()
+
+    /** Record an attempt. */
+    fun record(deviceId: String, event: ConnectionEvent) {
+        val current = byDevice.value
+        val forThis = current[deviceId] ?: emptyList()
+        // Newest first, so the detail view reads top-down without reversing.
+        byDevice.value = current + (deviceId to (listOf(event) + forThis).take(MAX_PER_DEVICE))
+    }
+
+    /** Forget one device's history, e.g. when it is removed. */
+    fun clear(deviceId: String) {
+        byDevice.value = byDevice.value - deviceId
+    }
+
+    /** Forget everything. */
+    fun clearAll() {
+        byDevice.value = emptyMap()
+    }
+
+    companion object {
+        /**
+         * Enough to see a pattern, not so many that the screen becomes a wall.
+         * At one entry per check this is hundreds of attempts.
+         */
+        const val MAX_PER_DEVICE = 100
+    }
+}

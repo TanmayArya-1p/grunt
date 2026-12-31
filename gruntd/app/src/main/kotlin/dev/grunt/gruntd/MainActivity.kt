@@ -46,6 +46,17 @@ class MainActivity : FragmentActivity() {
 
         requestNotificationPermissionIfNeeded()
 
+        // Draw behind the system bars so the Chirpy canvas reaches the edges, and
+        // let each screen inset its own content. Without this the bars get an
+        // opaque platform background and the app looks boxed in.
+        //
+        // `WindowCompat` rather than `EdgeToEdge`: the latter is a Kotlin object
+        // in activity 1.9.1 that is not visible from here, and this is the
+        // equivalent call it makes internally.
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+
         // Start the authenticator. The service is what keeps the phone
         // reachable when this activity is not on screen.
         if (settings.serverEnabled.value) {

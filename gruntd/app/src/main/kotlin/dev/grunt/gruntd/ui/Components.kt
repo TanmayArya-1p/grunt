@@ -1,22 +1,25 @@
 package dev.grunt.gruntd.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -29,19 +32,26 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Shared Chirpy building blocks.
+ * The small set of pieces the screens share.
  *
- * The style's signature moves, in its own terms: hairline rules instead of
- * boxes, depth from the surface step rather than shadows, a single mono face,
- * and one accent used sparingly. Nothing here invents a color or a radius; they
- * come from [LocalGruntTokens].
+ * Material 3 carries the structure wherever it fits: `Card`, `Text`,
+ * `OutlinedButton`. What is defined here is only what Material 3 has no
+ * equivalent for, or where its default look would fight the Chirpy style:
+ *
+ *  - hairline rules instead of elevation, because `STYLE.md` forbids shadows
+ *  - a section header with a tracked-caps label, which is the style's own move
+ *  - a label/value row, which is how Chirpy renders tables
+ *  - a pill tag
+ *
+ * Nothing here invents a colour, a radius or a spacing value: they come from
+ * [LocalGruntTokens].
  */
 
 /**
- * A section heading with the hairline rule Chirpy uses to separate blocks.
+ * A section heading.
  *
- * The rule is the separator, which is why there is no border on the container
- * above it.
+ * Sentence case, and bold: the label has to hold its own against a mono face,
+ * which is already visually dense. The rule underneath does the separating.
  */
 @Composable
 fun SectionHeader(
@@ -56,24 +66,23 @@ fun SectionHeader(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text.uppercase(),
-                color = t.muted,
-                fontSize = 11.sp,
-                letterSpacing = 1.5.sp,
-                fontWeight = FontWeight.Medium,
+                text,
+                color = t.ink,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
             trailing?.invoke()
         }
-        Box(Modifier.fillMaxWidth().height(t.hairline).background(t.line))
+        Rule()
     }
 }
 
 /**
- * A label/value row, as used throughout Chirpy's tables.
+ * A label and a value, as Chirpy renders a table row.
  *
- * Values are mono and selectable-looking but read-only; the label is muted so
- * the value carries the eye.
+ * Tight vertically: a table of five rows should read as a block rather than as
+ * five separate facts. The label is muted and fixed-width so values line up.
  */
 @Composable
 fun LabeledRow(
@@ -84,27 +93,29 @@ fun LabeledRow(
 ) {
     val t = LocalGruntTokens.current
     Row(
-        modifier.fillMaxWidth().padding(vertical = t.s2),
+        modifier.fillMaxWidth().padding(vertical = 5.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Text(
             label,
             color = t.muted,
-            fontSize = 13.sp,
-            modifier = Modifier.width(112.dp),
+            fontSize = 16.sp,
+            modifier = Modifier.width(116.dp),
         )
         Text(
             value,
             color = valueColor ?: t.ink,
-            fontSize = 13.sp,
+            fontSize = 16.sp,
             modifier = Modifier.weight(1f),
         )
     }
 }
 
 /**
- * A pill tag. Chirpy permits tracked caps on labels, and this is where that
- * shows: the tag is small, uppercase and letter-spaced.
+ * A pill tag.
+ *
+ * Material's `Surface` provides the shape and clipping; the border and the
+ * tint are the style's, since the stock tonal surfaces read as buttons.
  */
 @Composable
 fun Pill(
@@ -113,101 +124,71 @@ fun Pill(
     modifier: Modifier = Modifier,
 ) {
     val t = LocalGruntTokens.current
-    Box(
-        modifier
-            .clip(RoundedCornerShape(t.radius))
-            .border(1.dp, color.copy(alpha = 0.45f), RoundedCornerShape(t.radius))
-            .padding(horizontal = t.s2, vertical = 2.dp),
-    ) {
-        Text(
-            text.uppercase(),
-            color = color,
-            fontSize = 10.sp,
-            letterSpacing = 1.sp,
-            fontWeight = FontWeight.Medium,
-        )
-    }
-}
-
-/**
- * A filled action, the one solid accent surface in the app.
- *
- * Kept to primary actions only; a screen full of these would lose the style's
- * restraint.
- */
-@Composable
-fun PrimaryButton(
-    text: String,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    val t = LocalGruntTokens.current
-    Box(
-        modifier
-            .clip(RoundedCornerShape(t.radius))
-            .background(if (enabled) t.accent else t.surface2)
-            .clickable(enabled = enabled) { onClick() }
-            .padding(horizontal = t.s4, vertical = t.s3),
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(t.radius),
+        color = color.copy(alpha = if (t.isDark) 0.12f else 0.10f),
+        border = BorderStroke(t.hairline, color.copy(alpha = 0.40f)),
     ) {
         Text(
             text,
-            color = if (enabled) t.onAccent else t.muted,
-            fontSize = 14.sp,
+            color = color,
+            fontSize = 16.sp,
             fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = t.s2, vertical = 3.dp),
         )
     }
 }
 
-/** A quiet action: hairline border, no fill. */
+/**
+ * A panel: the surface step, a hairline border, and a shallow lift.
+ *
+ * Material 3's `Card` carries the shape and elevation so the ripple, the
+ * clipping and the shadow are the platform's rather than hand-drawn. The
+ * elevation is small on purpose: enough to separate the card from a near-black
+ * canvas, not enough to glow. The border stays so the edge is crisp even where
+ * the shadow is invisible.
+ */
 @Composable
-fun SecondaryButton(
-    text: String,
+fun Panel(
     modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    color: Color? = null,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit,
 ) {
     val t = LocalGruntTokens.current
-    val c = color ?: t.inkSoft
-    Box(
-        modifier
-            .clip(RoundedCornerShape(t.radius))
-            .border(1.dp, t.line, RoundedCornerShape(t.radius))
-            .clickable(enabled = enabled) { onClick() }
-            .padding(horizontal = t.s4, vertical = t.s3),
-    ) {
-        Text(text, color = if (enabled) c else t.muted, fontSize = 14.sp)
+    val shape = RoundedCornerShape(t.radiusLg)
+    val colors = CardDefaults.cardColors(containerColor = t.surface)
+    val border = BorderStroke(t.hairline, t.line)
+
+    if (onClick != null) {
+        Card(
+            onClick = onClick,
+            modifier = modifier.fillMaxWidth(),
+            shape = shape,
+            colors = colors,
+            border = border,
+            elevation = CardDefaults.cardElevation(defaultElevation = t.rowElevation),
+        ) {
+            Box(Modifier.padding(t.s4)) { content() }
+        }
+    } else {
+        Card(
+            modifier = modifier.fillMaxWidth(),
+            shape = shape,
+            colors = colors,
+            border = border,
+            elevation = CardDefaults.cardElevation(defaultElevation = t.cardElevation),
+        ) {
+            Box(Modifier.padding(t.s4)) { content() }
+        }
     }
 }
 
 /**
- * A card: surface step plus a hairline border, no shadow.
+ * An inline notice, for the few things a user must not miss.
  *
- * `STYLE.md` forbids blurred shadows, and Android elevation draws differently
- * anyway, so the depth is the surface step alone.
- */
-@Composable
-fun Card(
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    val t = LocalGruntTokens.current
-    Box(
-        modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(t.radiusLg))
-            .background(t.surface)
-            .border(1.dp, t.line, RoundedCornerShape(t.radiusLg))
-            .padding(t.s4),
-    ) { content() }
-}
-
-/**
- * An inline notice.
- *
- * Used for the things a user must not miss: the auto-approve warning, a failed
- * connection, an empty state that needs explaining.
+ * Tinted rather than solid: a saturated block would be the loudest thing on the
+ * screen, and the style keeps the accent for actions.
  */
 @Composable
 fun Notice(
@@ -224,64 +205,51 @@ fun Notice(
             .background(color.copy(alpha = if (t.isDark) 0.10f else 0.08f))
             .border(1.dp, color.copy(alpha = 0.35f), RoundedCornerShape(t.radius))
             .padding(t.s3),
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
             Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(t.s3))
         }
-        Text(text, color = color, fontSize = 13.sp, lineHeight = 19.sp)
+        Text(text, color = color, fontSize = 15.sp, lineHeight = 18.sp)
     }
 }
 
 /**
- * A sidebar navigation row.
+ * A quiet action: hairline border, no fill.
  *
- * Chirpy's shell puts navigation in a rail; on a phone the same idea becomes a
- * scrollable top rail, which keeps the labels visible without a drawer.
+ * The style has one solid action per screen at most, so this is the default
+ * button and [PrimaryButton] is the exception.
  */
 @Composable
-fun NavItem(
-    label: String,
-    icon: ImageVector,
-    selected: Boolean,
-    badge: String? = null,
+fun SecondaryButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    color: Color? = null,
     onClick: () -> Unit,
 ) {
     val t = LocalGruntTokens.current
-    Row(
-        Modifier
-            .clip(RoundedCornerShape(t.radius))
-            .background(if (selected) t.surface2 else Color.Transparent)
-            .clickable { onClick() }
-            .padding(horizontal = t.s3, vertical = t.s2),
-        verticalAlignment = Alignment.CenterVertically,
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(t.radius),
+        border = BorderStroke(t.hairline, t.line),
+        colors = ButtonDefaults.outlinedButtonColors(
+            contentColor = color ?: t.inkSoft,
+            disabledContentColor = t.muted,
+        ),
+        contentPadding = PaddingValues(horizontal = t.s4, vertical = t.s2),
     ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = if (selected) t.accent else t.muted,
-            modifier = Modifier.size(16.dp),
-        )
-        Spacer(Modifier.width(t.s2))
-        Text(
-            label,
-            color = if (selected) t.ink else t.inkSoft,
-            fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-        )
-        if (badge != null) {
-            Spacer(Modifier.width(t.s2))
-            Text(badge, color = t.accent, fontSize = 11.sp)
-        }
+        Text(text, fontSize = 15.sp)
     }
 }
 
-/** A muted caption, for empty states and hints. */
+/** A muted caption. */
 @Composable
 fun Caption(text: String, modifier: Modifier = Modifier) {
     val t = LocalGruntTokens.current
-    Text(text, color = t.muted, fontSize = 12.sp, lineHeight = 17.sp, modifier = modifier)
+    Text(text, color = t.muted, fontSize = 16.sp, lineHeight = 17.sp, modifier = modifier)
 }
 
 /** Vertical space on the style's scale. */
@@ -294,53 +262,11 @@ fun VSpace(step: Int = 4) {
 /**
  * A hairline rule.
  *
- * Chirpy separates with rules rather than boxes, so this appears between
- * sections instead of wrapping them.
+ * Chirpy divides with lines rather than boxes, so this appears between sections
+ * instead of wrapping them.
  */
 @Composable
 fun Rule(modifier: Modifier = Modifier) {
     val t = LocalGruntTokens.current
     Box(modifier.fillMaxWidth().height(t.hairline).background(t.line))
-}
-
-/**
- * A row that can be tapped, with an optional chevron.
- *
- * Used for settings entries and device rows: consistent hit area, consistent
- * padding, no per-screen reinvention.
- */
-@Composable
-fun ClickableRow(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    val t = LocalGruntTokens.current
-    Box(
-        modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(t.radius))
-            .clickable { onClick() }
-            .padding(vertical = t.s3),
-    ) { content() }
-}
-
-/**
- * A two-column layout used when the window is wide enough.
- *
- * The style's sidebar shell is horizontal; on a phone in portrait the same
- * content stacks. This keeps one implementation for both.
- */
-@Composable
-fun SidebarRail(
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    val t = LocalGruntTokens.current
-    Box(
-        modifier
-            .fillMaxHeight()
-            .width(84.dp)
-            .background(t.surface),
-    ) { content() }
 }

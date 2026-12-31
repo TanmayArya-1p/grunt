@@ -19,10 +19,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -38,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.grunt.gruntd.data.ConnectionState
@@ -67,7 +66,7 @@ fun DevicesScreen(vm: GruntViewModel) {
             .imePadding(),
     ) {
         SectionHeader(
-            "devices",
+            "Devices",
             trailing = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(Icons.Filled.Add, "Add a device", t.accent) { showAdd = true }
@@ -78,34 +77,26 @@ fun DevicesScreen(vm: GruntViewModel) {
 
         if (devices.isEmpty()) {
             Notice(
-                "No devices yet. Add your PC's tailnet address, for example " +
-                    "100.108.177.46, and check it reaches this phone.",
+                "No devices yet. Add your PC's tailnet address.",
                 color = t.muted,
             )
             VSpace(4)
         }
 
         devices.forEach { device ->
+            val isCurrent = device.id == (selectedId ?: devices.firstOrNull()?.id)
             DeviceCard(
                 device = device,
-                selected = device.id == (selectedId ?: devices.firstOrNull()?.id),
-                connection = if (device.id == (selectedId ?: devices.firstOrNull()?.id)) connection else null,
+                selected = isCurrent,
+                connection = if (isCurrent) connection else null,
+                eventCount = vm.connectionLog.forDevice(device.id).size,
                 onSelect = { vm.selectDevice(device.id) },
                 onCheck = { vm.selectDevice(device.id); vm.checkConnection(device) },
+                onOpenLog = { vm.openDeviceLog(device.id) },
                 onDelete = { pendingDelete = device },
             )
             VSpace(3)
         }
-
-        VSpace(2)
-        SectionHeader("how this works")
-        VSpace(3)
-        Caption(
-            "The laptop runs grunt, which presents a virtual security key to your " +
-                "browser, SSH and PAM. This phone holds the private keys and signs. " +
-                "Both ends talk over your tailnet, so the address is the laptop's " +
-                "Tailscale IP or its MagicDNS name.",
-        )
     }
 
     if (showAdd) {
@@ -128,7 +119,7 @@ fun DevicesScreen(vm: GruntViewModel) {
                     "This only forgets the address. Credentials stored on this phone " +
                         "are not deleted.",
                     color = t.inkSoft,
-                    fontSize = 14.sp,
+                    fontSize = 16.sp,
                 )
             },
             confirmButton = {
@@ -150,44 +141,62 @@ private fun DeviceCard(
     device: Device,
     selected: Boolean,
     connection: ConnectionState?,
+    eventCount: Int,
     onSelect: () -> Unit,
     onCheck: () -> Unit,
+    onOpenLog: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val t = LocalGruntTokens.current
-    Card {
+    Panel {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
-                        .size(8.dp)
-                        .clip(RoundedCornerShape(4.dp))
+                        .size(9.dp)
+                        .clip(RoundedCornerShape(5.dp))
                         .background(statusColor(device, connection, t)),
                 )
                 Spacer(Modifier.width(t.s3))
                 Column(Modifier.weight(1f)) {
-                    Text(device.name, color = t.ink, fontSize = 15.sp)
+                    // The name is the identifier and the address is detail, so
+                    // the address is smaller and muted. An earlier pass had this
+                    // the wrong way round.
+                    Text(
+                        device.name,
+                        color = t.ink,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
                     Text(
                         "${device.host}:${device.port}",
                         color = t.muted,
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                     )
                 }
-                IconButton(Icons.Filled.Delete, "Remove", t.muted, onClick = onDelete)
+                IconButton(Icons.Filled.DeleteOutline, "Remove", t.muted, onClick = onDelete)
             }
 
-            VSpace(3)
+            VSpace(2)
             Rule()
-            VSpace(3)
+            VSpace(1)
 
-            ConnectionSummary(device, connection)
+            // Status only. The reason lives in the device's own log, which is
+            // opened by tapping the row below: a failure reason inline made the
+            // list hard to scan and duplicated what the log says in full.
+            StatusSummary(device, connection)
 
-            VSpace(3)
-            Row {
+            VSpace(2)
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 SecondaryButton(
-                    text = if (connection is ConnectionState.Checking) "checking…" else "check connection",
+                    text = if (connection is ConnectionState.Checking) "Checking…" else "Check connection",
                     enabled = connection !is ConnectionState.Checking,
                     onClick = onCheck,
+                )
+                Spacer(Modifier.width(t.s2))
+                SecondaryButton(
+                    text = if (eventCount > 0) "Log ($eventCount)" else "Log",
+                    onClick = onOpenLog,
                 )
             }
         }
@@ -195,38 +204,36 @@ private fun DeviceCard(
 }
 
 /**
- * The connection readout.
+ * The connection status, without the reason.
  *
- * Says what happened, not just whether: "connection refused" and "no such host"
- * are different problems with different fixes, and a bare "unreachable" would
- * hide that.
+ * A reason inline made the list hard to scan and duplicated what the device's
+ * log says in full, so this shows only whether it is reachable and how fast.
  */
 @Composable
-private fun ConnectionSummary(device: Device, connection: ConnectionState?) {
+private fun StatusSummary(device: Device, connection: ConnectionState?) {
     val t = LocalGruntTokens.current
     when (connection) {
-        ConnectionState.Checking -> LabeledRow("status", "checking…", valueColor = t.warn)
+        ConnectionState.Checking -> LabeledRow("Status", "Checking…", valueColor = t.warn)
         is ConnectionState.Reachable -> {
-            LabeledRow("status", "reachable", valueColor = t.ok)
-            LabeledRow("round trip", "${connection.rttMs} ms")
+            LabeledRow("Status", "Reachable", valueColor = t.ok)
+            LabeledRow("Round trip", "${connection.rttMs} ms")
         }
         is ConnectionState.Unreachable -> {
-            LabeledRow("status", "unreachable", valueColor = t.danger)
-            LabeledRow("reason", connection.reason, valueColor = t.danger)
+            LabeledRow("Status", "Unreachable", valueColor = t.danger)
         }
         ConnectionState.Unknown, null -> {
             if (device.lastCheckedAt != null) {
                 LabeledRow(
-                    "last check",
+                    "Last check",
                     if (device.reachable == true) {
-                        "reachable, ${device.lastRttMs ?: 0} ms"
+                        "Reachable, ${device.lastRttMs ?: 0} ms"
                     } else {
-                        "unreachable"
+                        "Unreachable"
                     },
                     valueColor = if (device.reachable == true) t.ok else t.danger,
                 )
             } else {
-                LabeledRow("status", "not checked yet", valueColor = t.muted)
+                LabeledRow("Status", "Not checked yet", valueColor = t.muted)
             }
         }
     }
@@ -295,7 +302,7 @@ private fun AddDeviceDialog(
                     "Your PC's tailnet address. Run `tailscale ip -4` on the laptop " +
                         "if you do not know it.",
                     color = t.muted,
-                    fontSize = 12.sp,
+                    fontSize = 16.sp,
                 )
                 VSpace(3)
                 OutlinedTextField(
