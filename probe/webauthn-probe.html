@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>grunt — WebAuthn device probe</title>
+<style>
+  :root { color-scheme: dark; }
+  body { font: 14px/1.5 ui-monospace, monospace; background: #1b1b1e; color: #ccc; margin: 0; padding: 24px; }
+  h1 { font-size: 18px; color: #8ab4f8; }
+  button { font: inherit; background: #252526; color: #ccc; border: 1px solid #2c2d2d;
+           border-radius: 6px; padding: 8px 14px; margin: 4px 6px 4px 0; cursor: pointer; }
+  button:hover { background: #2c2d2d; }
+  pre { background: #1e1e1e; border: 1px solid #2c2d2d; border-radius: 6px;
+        padding: 12px; white-space: pre-wrap; word-break: break-word; max-height: 60vh; overflow: auto; }
+  .ok { color: #8fd694; } .err { color: #f28b82; } .dim { color: #868686; }
+</style>
+</head>
+<body>
+<h1>grunt — WebAuthn device probe</h1>
+<p class="dim">Local probe page. Runs a real <code>navigator.credentials.create()</code>
+against the virtual FIDO device and reports exactly how far the flow gets.</p>
+
+<button id="run">Run makeCredential</button>
+<button id="clear">Clear</button>
+<pre id="log">ready. origin = <span id="origin"></span></pre>
+
+<script>
+const logEl = document.getElementById("log");
+document.getElementById("origin").textContent = location.origin;
+const out = [];
+function log(cls, ...a) {
+  const line = a.map(x => typeof x === "string" ? x : JSON.stringify(x)).join(" ");
+  out.push(`[${new Date().toISOString().slice(11,23)}] ${line}`);
+  logEl.textContent = out.join("\n");
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+// Expose results for the agent to read back via CDP.
+window.__grunt = { result: null, error: null, stage: "idle" };
+
+const rpId = location.hostname;             // must match the page origin
+const challenge = crypto.getRandomValues(new Uint8Array(32));
+const userId = crypto.getRandomValues(new Uint8Array(16));
+
+const publicKey = {
+  challenge,
+  rp: { id: rpId, name: "grunt probe" },
+  user: { id: userId, name: "probe@grunt.test", displayName: "grunt probe" },
+  pubKeyCredParams: [
+    { type: "public-key", alg: -7 },   // ES256
+    { type: "public-key", alg: -257 }, // RS256
+  ],
+  timeout: 30000,
+  attestation: "none",
+  authenticatorSelection: {
+    // Force the cross-platform (USB/NFC) path so the browser does not try
+    // to use a platform authenticator.
+    authenticatorAttachment: "cross-platform",
+    residentKey: "preferred",
+    userVerification: "preferred",
+  },
+};
+
+document.getElementById("clear").onclick = () => { out.length = 0; logEl.textContent = "cleared"; };
+
+document.getElementById("run").onclick = async () => {
+  window.__grunt = { result: null, error: null, stage: "discovery" };
+  log("dim", "origin:", location.origin, "rpId:", rpId);
+  try {
+    if (!window.PublicKeyCredential) throw new Error("WebAuthn not available in this context");
+    const avail = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()
+      .catch(() => "n/a");
+    log("dim", "platform authenticator available:", String(avail));
+  } catch (e) {
+    log("err", "preflight failed:", e.message);
+  }
+
+  window.__grunt.stage = "create";
+  try {
+    log("dim", "calling navigator.credentials.create(...) — this is where the device must be reached");
+    const cred = await navigator.credentials.create({ publicKey });
+    window.__grunt.result = {
+      id: cred.id,
+      type: cred.type,
+      rawId: btoa(String.fromCharCode(...new Uint8Array(cred.rawId))),
+      transports: cred.response.getTransports ? cred.response.getTransports() : null,
+      attestationObjectLen: cred.response.attestationObject
+        ? cred.response.attestationObject.byteLength : null,
+    };
+    window.__grunt.stage = "done";
+    log("ok", "SUCCESS — credential created:", window.__grunt.result);
+  } catch (e) {
+    window.__grunt.error = { name: e.name, message: e.message };
+    window.__grunt.stage = "failed";
+    log("err", `FAILED after stage '${window.__grunt.stage}'`);
+    log("err", `${e.name}: ${e.message}`);
+    log("dim", "A NotAllowedError here is the EXPECTED result while the phone side is a stub.");
+    log("dim", "It still proves the device was reached if chrome://device-log shows GetInfo.");
+  }
+};
+
+// Auto-run once so a plain page load exercises the flow.
+window.addEventListener("load", () => setTimeout(() => document.getElementById("run").click(), 300));
+</script>
+</body>
+</html>
