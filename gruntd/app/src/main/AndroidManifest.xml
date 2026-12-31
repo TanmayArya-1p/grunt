@@ -39,6 +39,8 @@
         android:label="grunt"
         android:allowBackup="false"
         android:supportsRtl="true"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/Theme.Gruntd">
 
         <!-- Owns the gRPC server and the CTAP2 core, so they survive the

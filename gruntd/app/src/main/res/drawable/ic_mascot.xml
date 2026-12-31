@@ -1,0 +1,115 @@
+<!--
+  The grunt mascot, as a vector.
+
+  Traced from the pin: a chibi figure in armour with a fish-like head, blue
+  eyes and a chest gem. Reduced to outline form for an app icon, which means
+  no colour, since the icon is drawn on both light and dark launchers, and
+  fewer than a dozen paths per side, because a launcher icon is 48dp on a home
+  screen and detail below that turns to mud.
+
+  The silhouette is what carries recognition at small sizes: rounded head with
+  the crest, wide-set eyes, splayed arms, stubby legs. The rest is interior
+  line work that can disappear without losing the figure.
+
+  viewBox is 108x108 with the art inside a 72x72 safe area, per Android's
+  adaptive icon guidance.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Head crest: the three-lobed fin, the most distinctive feature. -->
+    <path
+        android:pathData="M54,20 C57,20 59,22 59,25 L59,30 C59,32 57,34 54,34 C51,34 49,32 49,30 L49,25 C49,22 51,20 54,20 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="3.5"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M49,26 C45,24 42,25 40,27 C42,30 45,31 49,30"
+        android:strokeColor="#000000"
+        android:strokeWidth="3.5"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M59,26 C63,24 66,25 68,27 C66,30 63,31 59,30"
+        android:strokeColor="#000000"
+        android:strokeWidth="3.5"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round" />
+
+    <!-- Head: a rounded skull, wider than tall. -->
+    <path
+        android:pathData="M54,32 C66,32 74,38 75,47 C76,55 72,60 68,63 L40,63 C36,60 32,55 33,47 C34,38 42,32 54,32 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="3.5"
+        android:strokeLineJoin="round" />
+
+    <!-- Eyes: the only solid fills besides the gem. -->
+    <path
+        android:pathData="M44,46 m-3.5,0 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0"
+        android:fillColor="#000000" />
+    <path
+        android:pathData="M64,46 m-3.5,0 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0"
+        android:fillColor="#000000" />
+
+    <!-- Mouth: the wavy line that reads as a snout. -->
+    <path
+        android:pathData="M45,55 C48,57 51,56 54,57 C57,56 60,57 63,55"
+        android:strokeColor="#000000"
+        android:strokeWidth="3"
+        android:strokeLineCap="round" />
+
+    <!-- Body: the armoured torso, tapering to a chest point. -->
+    <path
+        android:pathData="M40,63 L68,63 C74,65 76,70 76,76 L76,86 L32,86 L32,76 C32,70 34,65 40,63 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="3.5"
+        android:strokeLineJoin="round" />
+
+    <!-- Collar, where the head meets the armour. -->
+    <path
+        android:pathData="M40,66 L68,66"
+        android:strokeColor="#000000"
+        android:strokeWidth="2.5"
+        android:strokeLineCap="round" />
+
+    <!-- Chest gem and its chevron. -->
+    <path
+        android:pathData="M54,72 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0"
+        android:fillColor="#000000" />
+    <path
+        android:pathData="M44,76 L54,86 L64,76"
+        android:strokeColor="#000000"
+        android:strokeWidth="3"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round" />
+
+    <!-- Arms: splayed, ending in rounded paws. -->
+    <path
+        android:pathData="M32,70 C26,72 22,78 22,84 C22,88 25,90 28,88 C31,86 33,82 33,78"
+        android:strokeColor="#000000"
+        android:strokeWidth="3.5"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M76,70 C82,72 86,78 86,84 C86,88 83,90 80,88 C77,86 75,82 75,78"
+        android:strokeColor="#000000"
+        android:strokeWidth="3.5"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round" />
+
+    <!-- Legs: short and rounded, with a gap between them. -->
+    <path
+        android:pathData="M38,86 L38,94 C38,97 40,99 43,99 C46,99 48,97 48,94 L48,86"
+        android:strokeColor="#000000"
+        android:strokeWidth="3.5"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M60,86 L60,94 C60,97 62,99 65,99 C68,99 70,97 70,94 L70,86"
+        android:strokeColor="#000000"
+        android:strokeWidth="3.5"
+        android:strokeLineJoin="round" />
+
+</vector>
