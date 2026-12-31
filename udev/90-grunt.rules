@@ -1,0 +1,30 @@
+# Grant the grunt daemon access to /dev/uhid and to the hidraw node the
+# kernel creates for the virtual FIDO2 device.
+#
+# /dev/uhid ships as crw------- root root, so an unprivileged daemon cannot
+# open it. Two options were considered:
+#
+#   1. A dedicated group + MODE 0660.
+#   2. TAG+="uaccess" on a tagged seat.
+#
+# We use a dedicated "uhid" group: it is explicit, works under SSH and
+# systemd services (uaccess is tied to a logind seat and would not apply to
+# a system daemon), and it does not widen access to every logged-in user.
+#
+# Add yourself to the group, then log out and back in:
+#   sudo usermod -aG uhid $USER
+
+KERNEL=="uhid", GROUP="uhid", MODE="0660"
+
+# The daemon issues UHID_CREATE2 with bus=BUS_USB (0x03), vendor=0x1209,
+# product=0xF1D0. The kernel then exposes a /dev/hidrawN node, which is what
+# browsers and libfido2 open to speak CTAPHID.
+#
+# Match on KERNELS, not on ATTRS{idVendor}. A UHID device is a *virtual* HID
+# device living under /sys/devices/virtual/..., it is not a USB device, so
+# ATTRS{idVendor}=="1209" never matches and such a rule silently does nothing.
+# The kernel names the device "0003:1209:F1D0.NNNN" (bus:vendor:product plus a
+# sequence number), and KERNELS matches the kernel device name, which is the
+# reliable key here. udev sets HID_ID to the same string, so the trailing .*
+# covers every instance the daemon may create.
+KERNELS=="0003:1209:F1D0.*", SUBSYSTEM=="hidraw", GROUP="uhid", MODE="0660"
