@@ -42,6 +42,20 @@ You approve each signature on the phone.
 └──────────────────────────┘              └─────────────────────────┘
 ```
 
+## What it looks like
+
+<p align="center">
+  <img src="docs/screenshots/devices.png" width="30%" alt="Devices: a saved laptop with its endpoint and status">
+  <img src="docs/screenshots/passkeys.png" width="30%" alt="Passkeys stored on the phone">
+  <img src="docs/screenshots/settings.png" width="30%" alt="Settings: approval mode and window">
+</p>
+
+The approval screen is the one that matters: it names the origin in full, states
+whether the key is hardware-bound, and blocks until you decide. It is drawn by
+the phone, so the laptop making the request cannot influence what it says. It is
+not pictured above because it only exists while a request is live, and it
+expires in 25 seconds.
+
 ## Why this exists
 
 A YubiKey is a great security key. It is also a small object that lives in a
