@@ -1,0 +1,268 @@
+<div align="center">
+
+<img src="docs/logo.svg" alt="grunt" width="140">
+
+# grunt
+
+**A passkey authenticator that lives on your phone.**
+
+Your laptop gets a virtual security key. The private keys never leave the phone.
+
+[![CI](https://github.com/TanmayArya-1p/phone-passkey/actions/workflows/ci.yml/badge.svg)](https://github.com/TanmayArya-1p/phone-passkey/actions/workflows/ci.yml)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
+![Platform](https://img.shields.io/badge/platform-Linux%20%2B%20Android-informational)
+
+</div>
+
+---
+
+## What this is
+
+Plug your phone in as your security key, without the USB cable.
+
+`grunt` runs on your Linux laptop and presents a **virtual FIDO2 USB device**.
+`gruntd` runs on your Android phone and holds the actual private keys in the
+phone's secure hardware. Everything above the virtual device — your browser,
+`ssh`, PAM, `gpg`, LUKS — sees an ordinary security key and needs no patching.
+You approve each signature on the phone.
+
+```
+┌──────────────────────────┐              ┌─────────────────────────┐
+│  LAPTOP                  │              │  PHONE                  │
+│                          │              │                         │
+│  Chrome / ssh / PAM      │              │  gruntd                 │
+│         │                │              │         │               │
+│      libfido2            │              │    CTAP2 core           │
+│         │                │              │         │               │
+│    /dev/hidrawN          │              │   Keystore (hardware)   │
+│         │                │              │         │               │
+│       grunt  ────────────┼── tailnet ───┼───  approval gate       │
+│    (a dumb wire)         │              │                         │
+└──────────────────────────┘              └─────────────────────────┘
+```
+
+## Why this exists
+
+A YubiKey is a great security key. It is also a small object that lives in a
+drawer, works on one machine, and is gone the moment you are somewhere else.
+
+Your phone is already with you, already has a secure element, and already knows
+who you are. `grunt` makes it an authenticator.
+
+The requirements it was built against:
+
+| | |
+| --- | --- |
+| **R1** | Signing happens in trusted hardware. The key is generated in the phone's Keystore and never leaves it. |
+| **R2** | Every signature needs a deliberate gesture. Nothing auto-approves. |
+| **R3** | No private key material on the laptop, not even wrapped. |
+| **R4** | It should not feel worse than a YubiKey. |
+
+## How it compares to a YubiKey
+
+The short version: **the security model is the same shape, with different
+hardware underneath.**
+
+| | YubiKey | grunt |
+| --- | --- | --- |
+| **Key storage** | Discrete secure element | Phone Keystore: TEE, or StrongBox where present |
+| **Key is non-exportable** | Yes | Yes |
+| **Per-signature gesture** | Physical touch | Fingerprint, or a deliberate double shake |
+| **Gesture verified by hardware** | Yes, a capacitive button | Fingerprint mode: yes. Shake mode: by the app |
+| **Speaks CTAP2** | Yes | Yes |
+| **Works with unmodified browsers/SSH** | Yes | Yes, via the virtual USB device |
+| **Physical presence required** | The key must be plugged in | The phone must be reachable on your tailnet |
+| **Attestation** | Vendor certificate | Self-attestation, all-zero AAGUID |
+| **Attack surface** | Firmware you cannot inspect | An app, a daemon, and your tailnet |
+| **Cost** | ~$50 | Your phone |
+
+### Where it is genuinely weaker
+
+Being straight about this matters more than the table:
+
+- **No vendor attestation.** The AAGUID is all-zero and the attestation
+  statement is empty. Sites that inspect the attestation chain (rare, mostly
+  enterprise) cannot tell what this device is. It cannot pretend to be a YubiKey
+  and does not try.
+- **Shake mode is not hardware-verified.** A YubiKey's button is a physical
+  circuit. In shake mode, *the app* decides whether a gesture happened, so
+  malware inside the app's own process could in principle approve on its own.
+  Fingerprint mode does not have this weakness: the Keystore itself refuses to
+  sign without an authentication token.
+- **The tailnet is in the trust path.** A compromise of your Tailscale identity
+  is a compromise of the transport. mTLS pinning is planned and not yet
+  implemented.
+- **The phone must be awake.** Android suspends backgrounded apps, so a killed
+  app means no signatures until it is reopened.
+
+### Where it is genuinely better
+
+- **It is always with you.** The failure mode of a hardware key is that it is
+  not in your bag.
+- **The origin is shown at approval time.** You see which site is asking, on a
+  screen the laptop cannot draw on.
+- **You can have as many passkeys as your phone holds.** No second key to buy
+  for a backup.
+- **It is inspectable.** Every line of this is on your machine.
+
+## Install
+
+### The phone
+
+Build and install the app:
+
+```sh
+cd gruntd
+./gradlew :app:assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+Open it. It walks you through the two things it needs — notifications, and
+optionally a fingerprint — then starts listening. The Devices screen shows the
+address your laptop needs.
+
+### The laptop
+
+One command:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/TanmayArya-1p/phone-passkey/main/install.sh | bash
+```
+
+Or, to read it first, which you should:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/TanmayArya-1p/phone-passkey/main/install.sh -o install.sh
+less install.sh
+bash install.sh
+```
+
+It builds the daemon, installs it to `~/.local/bin`, grants access to
+`/dev/uhid` with a udev rule, and logs everything to
+`~/.local/state/grunt/install.log`. Add `--systemd` to run it as a user service
+that starts at login.
+
+Then run it:
+
+```sh
+GRUNT_PHONE_ENDPOINT=http://100.x.y.z:50051 grunt
+```
+
+The address is on the phone's Devices screen. Copy it from there.
+
+## Using it
+
+### In a browser
+
+Nothing to configure. Chrome and Firefox both see the virtual device as a
+normal `/dev/hidrawN` and use it for WebAuthn automatically.
+
+### With SSH
+
+```sh
+ssh-keygen -t ed25519-sk -f ~/.ssh/id_ed25519_sk
+ssh-copy-id -i ~/.ssh/id_ed25519_sk.pub you@host
+ssh -i ~/.ssh/id_ed25519_sk you@host
+```
+
+### Buying yourself an approval window
+
+By default every signature needs a gesture. After one approval, further
+signatures for the **same site** inside a window (15 minutes by default, set in
+Settings) are not asked for again.
+
+The window is wall-clock and per-site. Nothing extends it: not motion, not
+location, not being at your desk. That is deliberate — a rule an attacker can
+keep alive by supplying an input is not a gate, it is a delay. See
+[Rejected designs](PLAN.md#rejected-designs).
+
+## Approval modes
+
+Set in the app's Settings. They differ in **who verifies the gesture**, which
+decides whether the key can be hardware-bound at all.
+
+| Mode | Gesture | Verified by | Key bound to hardware | Works locked |
+| --- | --- | --- | --- | --- |
+| **Fingerprint** | Fingerprint | The Keystore | Yes | No |
+| **Shake twice** | Double shake | The app | No | Yes |
+| **None** | — | Nothing | No | Yes |
+
+They cannot be mixed. A key created with `setUserAuthenticationRequired(true)`
+refuses to sign without a Keystore token, and only a fingerprint prompt can
+produce one, so only Fingerprint mode can use hardware-bound keys. Choosing
+Shake gives up that binding in exchange for working from the lock screen.
+
+Use **Fingerprint** unless you have a reason not to.
+
+## Building from source
+
+```sh
+git clone https://github.com/TanmayArya-1p/phone-passkey
+cd phone-passkey
+
+# Laptop side
+cargo build --release --manifest-path grunt/Cargo.toml
+
+# Phone side
+cd gruntd && ./gradlew :app:assembleDebug
+```
+
+Requires Rust 1.75+, JDK 17 or 21 (AGP 8.5 rejects 25), and the Android SDK
+with `platforms;android-35`.
+
+## Testing
+
+```sh
+# Rust: 28 unit + integration tests
+cargo test --manifest-path grunt/Cargo.toml --features test-support
+
+# Kotlin: 137 tests, no device needed
+cd gruntd && ./gradlew :app:testDebugUnitTest
+```
+
+End to end against real hardware, from `grunt/examples`:
+
+```sh
+cargo run --example e2e_getinfo -- http://100.x.y.z:50051
+cargo run --example e2e_register -- http://100.x.y.z:50051 webauthn.test
+cargo run --example e2e_assert -- http://100.x.y.z:50051 webauthn.test <id> <key>
+```
+
+`e2e_assert` verifies the ECDSA signature and checks `rpIdHash`, so a pass
+means the whole path works. See [docs/TESTING-WEBAUTHN.md](docs/TESTING-WEBAUTHN.md).
+
+## Project layout
+
+```
+grunt/          the laptop daemon (Rust)
+gruntd/         the phone app (Kotlin, Compose)
+proto/          the wire contract, compiled by both
+udev/           the rule that grants /dev/uhid
+docs/           testing notes and design research
+PLAN.md         requirements and the designs that were rejected
+ARCHITECTURE.md what each component does
+INTERFACES.md   settled decisions, and what was disproved
+SESSION-STATE.md running handoff between sessions
+```
+
+## Status
+
+Working and verified on real hardware: the virtual HID device, CTAPHID framing,
+the gRPC transport over the tailnet, credential creation, and assertions whose
+signatures verify. 137 Kotlin tests and 28 Rust tests pass.
+
+Honest gaps:
+
+- **mTLS is not implemented.** The transport is plaintext, protected only by
+  being on your tailnet. Anything on that tailnet can reach the daemon.
+- **The phone has no StrongBox support on many devices**, including the one this
+  was developed against. Keys are TEE-backed, which is hardware but not a
+  discrete element.
+- **No vendor attestation**, as above.
+- **The approval cache is not persisted**, so it resets when the app is killed.
+
+## Licence
+
+AGPL-3.0. See [LICENSE](LICENSE).
+
+The mascot is an original drawing.
