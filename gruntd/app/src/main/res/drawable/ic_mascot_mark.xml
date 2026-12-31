@@ -1,21 +1,21 @@
 <!--
-  The mascot, cropped to the face for the header.
+  The mascot, cropped to the head for the header.
 
-  The full figure is unreadable at 40dp: the body linework turns to noise. This
-  shows the face only — crest, brow, eyes — which is the part that identifies
-  the character at a glance.
+  The crop box was measured from a render rather than guessed: the face occupies
+  x 106..494, y 198..382 in the source's 706x666 space, and the crest sits above
+  it. This takes the head and crest with a little margin.
 
-  Generated from the same source doodle as the launcher icon rather than
-  redrawn, so the two cannot drift. Cropping rather than tracing also keeps the
-  original's colour, which is what makes it recognisable.
+  Generated from the source doodle rather than redrawn, so it cannot drift from
+  the launcher icon. Keeps the original fills, so it is the same colours as the
+  sticker. Nothing here draws a background: the header canvas shows through.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="48dp"
     android:height="48dp"
     android:viewportWidth="48"
     android:viewportHeight="48">
-  <group android:translateX="-14.40" android:translateY="-14.93"
-         android:scaleX="0.106667" android:scaleY="0.106667">
+  <group android:translateX="-6.89" android:translateY="-3.13"
+         android:scaleX="0.104348" android:scaleY="0.104348">
     <path
         android:fillColor="#31272d" android:fillType="evenOdd"
         android:pathData="M 280,609 L 271,615 L 260,626 L 270,616 Z M 404,563 L 405,564 L 405,576 L 406,577 L 406,581 L 405,582 L 392,581 L 402,582 L 403,583 L 406,582 L 406,577 L 405,576 L 405,564 L 403,563 L 397,569 L 388,580 L 390,580 L 388,579 L 398,569 L 398,568 Z M 463,507 L 458,508 L 463,507 L 465,509 L 465,511 L 455,522 L 450,531 L 436,542 L 429,549 L 435,543 L 450,531 L 455,522 L 465,511 L 465,509 Z M 310,459 L 317,459 L 316,458 Z M 265,459 L 268,458 L 274,460 L 285,460 L 287,459 L 284,460 L 279,458 L 278,459 L 277,458 L 268,458 Z M 366,38 L 363,40 L 364,42 L 361,45 L 359,44 L 355,48 L 351,54 L 350,58 L 349,59 L 348,58 L 343,66 L 344,65 L 346,68 L 346,70 L 347,69 L 348,70 L 348,77 L 349,77 L 348,75 L 349,74 L 350,75 L 352,69 L 354,67 L 354,65 L 356,63 L 357,59 L 360,54 L 360,52 L 363,47 L 362,44 L 364,42 L 365,44 L 367,41 Z M 349,73 L 350,72 L 351,73 L 350,74 Z M 344,65 L 345,64 L 346,65 L 345,66 Z M 360,46 L 361,45 L 362,46 L 361,47 Z" />
