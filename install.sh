@@ -234,9 +234,14 @@ UNIT
 
   ok "$SYSTEMD_UNIT_DIR/grunt.service"
   systemctl --user daemon-reload
-  systemctl --user enable --now grunt.service 2>/dev/null \
-    && ok "started, and enabled at login" \
-    || warn "could not start it; run: systemctl --user start grunt"
+
+  # A real if, not `A && B || C`: with the shorthand, a failure inside `ok`
+  # would also run the warning, which reads as two contradictory outcomes.
+  if systemctl --user enable --now grunt.service 2>/dev/null; then
+    ok "started, and enabled at login"
+  else
+    warn "could not start it; run: systemctl --user start grunt"
+  fi
 
   info "status:  systemctl --user status grunt"
   info "logs:    journalctl --user -u grunt -f"

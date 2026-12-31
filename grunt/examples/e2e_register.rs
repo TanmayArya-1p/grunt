@@ -31,7 +31,7 @@ fn main() {
     req.push(0x01);
     req.push(0x58);
     req.push(0x20);
-    req.extend(std::iter::repeat(0x11).take(32));
+    req.extend(std::iter::repeat_n(0x11, 32));
 
     req.push(0x02);
     req.push(0xa2);
