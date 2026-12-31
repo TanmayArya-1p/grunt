@@ -27,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -83,6 +85,9 @@ fun SectionHeader(
  *
  * Tight vertically: a table of five rows should read as a block rather than as
  * five separate facts. The label is muted and fixed-width so values line up.
+ *
+ * @param selectable makes the value long-pressable for copying. Used for
+ *   addresses, which are the one thing here a user needs on another machine.
  */
 @Composable
 fun LabeledRow(
@@ -90,6 +95,7 @@ fun LabeledRow(
     value: String,
     modifier: Modifier = Modifier,
     valueColor: Color? = null,
+    selectable: Boolean = false,
 ) {
     val t = LocalGruntTokens.current
     Row(
@@ -99,15 +105,21 @@ fun LabeledRow(
         Text(
             label,
             color = t.muted,
-            fontSize = 16.sp,
-            modifier = Modifier.width(116.dp),
+            fontSize = 15.sp,
+            modifier = Modifier.width(124.dp),
         )
-        Text(
-            value,
+        val style = TextStyle(
             color = valueColor ?: t.ink,
-            fontSize = 16.sp,
-            modifier = Modifier.weight(1f),
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
         )
+        if (selectable) {
+            SelectionContainer(modifier = Modifier.weight(1f)) {
+                Text(value, style = style)
+            }
+        } else {
+            Text(value, style = style, modifier = Modifier.weight(1f))
+        }
     }
 }
 

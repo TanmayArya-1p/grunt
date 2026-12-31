@@ -20,7 +20,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -36,23 +35,29 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.grunt.gruntd.data.ConnectionState
 import dev.grunt.gruntd.data.Device
 
 /**
- * Add and manage the laptops this phone serves.
+ * The laptops this phone serves, and what it is listening on.
  *
- * The central idea: the user types their PC's address, presses check, and finds
- * out whether it is reachable. Nothing is discovered or guessed.
+ * The phone is the **server**: the laptop dials it. So this screen leads with
+ * the address the laptop needs, and the per-device log records connections that
+ * actually arrived rather than the phone dialling out, which would prove
+ * nothing since nothing on the laptop listens.
  */
 @Composable
-fun DevicesScreen(vm: GruntViewModel) {
+fun DevicesScreen(
+    vm: GruntViewModel,
+    listenerAddress: String?,
+    listenerPort: Int,
+    serverRunning: Boolean,
+    inboundCount: Long,
+    lastInboundAt: Long?,
+) {
     val t = LocalGruntTokens.current
     val devices by vm.settings.devices.collectAsState()
-    val connection by vm.connection.collectAsState()
     val selectedId by vm.selectedDeviceId.collectAsState()
 
     var showAdd by remember { mutableStateOf(false) }
@@ -65,33 +70,72 @@ fun DevicesScreen(vm: GruntViewModel) {
             .padding(t.s4)
             .imePadding(),
     ) {
+        // -------------------------------------------------------------- listener
+        SectionHeader(
+            "Listening",
+            trailing = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StatusDot(serverRunning)
+                }
+            },
+        )
+        VSpace(3)
+
+        Panel {
+            Column {
+                LabeledRow(
+                    "Address",
+                    listenerAddress?.let { "$it:$listenerPort" } ?: "no tailnet address",
+                    valueColor = if (listenerAddress != null) t.accent else t.warn,
+                    selectable = true,
+                )
+                LabeledRow("Inbound calls", inboundCount.toString())
+                LabeledRow(
+                    "Last from laptop",
+                    lastInboundAt?.let { relativeAge(it) } ?: "never",
+                    valueColor = if (lastInboundAt != null) t.ok else t.muted,
+                )
+                VSpace(2)
+                Caption(
+                    "Run grunt on the laptop with this address set as " +
+                        "GRUNT_PHONE_ENDPOINT. It dials the phone, so nothing needs " +
+                        "to listen on the laptop.",
+                )
+            }
+        }
+
+        VSpace(4)
+
+        // -------------------------------------------------------------- devices
         SectionHeader(
             "Devices",
             trailing = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(Icons.Filled.Add, "Add a device", t.accent) { showAdd = true }
-                }
+                Icon(
+                    Icons.Filled.Add,
+                    contentDescription = "Add a device",
+                    tint = t.accent,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { showAdd = true }
+                        .padding(6.dp)
+                        .size(20.dp),
+                )
             },
         )
         VSpace(3)
 
         if (devices.isEmpty()) {
             Notice(
-                "No devices yet. Add your PC's tailnet address.",
+                "No devices saved. Add the laptop's tailnet address to keep it here.",
                 color = t.muted,
             )
-            VSpace(4)
         }
 
         devices.forEach { device ->
-            val isCurrent = device.id == (selectedId ?: devices.firstOrNull()?.id)
             DeviceCard(
                 device = device,
-                selected = isCurrent,
-                connection = if (isCurrent) connection else null,
-                eventCount = vm.connectionLog.forDevice(device.id).size,
+                selected = device.id == (selectedId ?: devices.firstOrNull()?.id),
                 onSelect = { vm.selectDevice(device.id) },
-                onCheck = { vm.selectDevice(device.id); vm.checkConnection(device) },
                 onOpenLog = { vm.openDeviceLog(device.id) },
                 onDelete = { pendingDelete = device },
             )
@@ -101,11 +145,13 @@ fun DevicesScreen(vm: GruntViewModel) {
 
     if (showAdd) {
         AddDeviceDialog(
+            // Seed with the address this phone is actually reachable on, since
+            // that is almost always the one the user wants on the other side.
+            suggestedHost = listenerAddress.orEmpty(),
             onDismiss = { showAdd = false },
             onAdd = { host, port, name ->
                 vm.addDevice(host, port, name)
                 showAdd = false
-                vm.checkConnection()
             },
         )
     }
@@ -116,10 +162,10 @@ fun DevicesScreen(vm: GruntViewModel) {
             title = { Text("Remove ${device.name}?", color = t.ink) },
             text = {
                 Text(
-                    "This only forgets the address. Credentials stored on this phone " +
+                    "This only forgets the address. Passkeys stored on this phone " +
                         "are not deleted.",
                     color = t.inkSoft,
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                 )
             },
             confirmButton = {
@@ -136,14 +182,18 @@ fun DevicesScreen(vm: GruntViewModel) {
     }
 }
 
+/**
+ * A saved device.
+ *
+ * No connectivity claim: the phone cannot test reachability to a machine that
+ * does not listen. What it can say is how many connections have arrived, which
+ * the log holds in full.
+ */
 @Composable
 private fun DeviceCard(
     device: Device,
     selected: Boolean,
-    connection: ConnectionState?,
-    eventCount: Int,
     onSelect: () -> Unit,
-    onCheck: () -> Unit,
     onOpenLog: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -155,18 +205,15 @@ private fun DeviceCard(
                     Modifier
                         .size(9.dp)
                         .clip(RoundedCornerShape(5.dp))
-                        .background(statusColor(device, connection, t)),
+                        .background(if (selected) t.accent else t.line),
                 )
                 Spacer(Modifier.width(t.s3))
                 Column(Modifier.weight(1f)) {
-                    // The name is the identifier and the address is detail, so
-                    // the address is smaller and muted. An earlier pass had this
-                    // the wrong way round.
                     Text(
                         device.name,
                         color = t.ink,
                         fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
                     )
                     Text(
                         "${device.host}:${device.port}",
@@ -174,29 +221,33 @@ private fun DeviceCard(
                         fontSize = 13.sp,
                     )
                 }
-                IconButton(Icons.Filled.DeleteOutline, "Remove", t.muted, onClick = onDelete)
+                Icon(
+                    Icons.Filled.DeleteOutline,
+                    contentDescription = "Remove",
+                    tint = t.muted,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { onDelete() }
+                        .padding(6.dp)
+                        .size(20.dp),
+                )
             }
 
             VSpace(2)
             Rule()
             VSpace(1)
 
-            // Status only. The reason lives in the device's own log, which is
-            // opened by tapping the row below: a failure reason inline made the
-            // list hard to scan and duplicated what the log says in full.
-            StatusSummary(device, connection)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LabeledRow("Endpoint", device.endpoint, modifier = Modifier.weight(1f))
+            }
 
             VSpace(2)
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(t.s2)) {
+                SecondaryButton("Connection log", onClick = onOpenLog)
                 SecondaryButton(
-                    text = if (connection is ConnectionState.Checking) "Checking…" else "Check connection",
-                    enabled = connection !is ConnectionState.Checking,
-                    onClick = onCheck,
-                )
-                Spacer(Modifier.width(t.s2))
-                SecondaryButton(
-                    text = if (eventCount > 0) "Log ($eventCount)" else "Log",
-                    onClick = onOpenLog,
+                    text = if (selected) "Selected" else "Use this",
+                    enabled = !selected,
+                    onClick = onSelect,
                 )
             }
         }
@@ -204,84 +255,52 @@ private fun DeviceCard(
 }
 
 /**
- * The connection status, without the reason.
+ * The listener indicator.
  *
- * A reason inline made the list hard to scan and duplicated what the device's
- * log says in full, so this shows only whether it is reachable and how fast.
+ * A dot and a word; the address is in the panel above, so the header only needs
+ * to say whether anything is bound.
  */
 @Composable
-private fun StatusSummary(device: Device, connection: ConnectionState?) {
+private fun StatusDot(running: Boolean) {
     val t = LocalGruntTokens.current
-    when (connection) {
-        ConnectionState.Checking -> LabeledRow("Status", "Checking…", valueColor = t.warn)
-        is ConnectionState.Reachable -> {
-            LabeledRow("Status", "Reachable", valueColor = t.ok)
-            LabeledRow("Round trip", "${connection.rttMs} ms")
-        }
-        is ConnectionState.Unreachable -> {
-            LabeledRow("Status", "Unreachable", valueColor = t.danger)
-        }
-        ConnectionState.Unknown, null -> {
-            if (device.lastCheckedAt != null) {
-                LabeledRow(
-                    "Last check",
-                    if (device.reachable == true) {
-                        "Reachable, ${device.lastRttMs ?: 0} ms"
-                    } else {
-                        "Unreachable"
-                    },
-                    valueColor = if (device.reachable == true) t.ok else t.danger,
-                )
-            } else {
-                LabeledRow("Status", "Not checked yet", valueColor = t.muted)
-            }
-        }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .size(8.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(if (running) t.ok else t.muted),
+        )
+        Spacer(Modifier.width(t.s2))
+        Text(
+            if (running) "Listening" else "Stopped",
+            color = if (running) t.ok else t.muted,
+            fontSize = 13.sp,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+        )
     }
 }
 
-@Composable
-private fun statusColor(device: Device, connection: ConnectionState?, t: GruntTokens) = when {
-    connection is ConnectionState.Reachable -> t.ok
-    connection is ConnectionState.Unreachable -> t.danger
-    connection is ConnectionState.Checking -> t.warn
-    device.reachable == true -> t.ok
-    device.reachable == false -> t.danger
-    else -> t.muted
-}
-
-/**
- * An icon that behaves like a button.
- *
- * The padding is inside the clickable so the tap target is the padded area, not
- * just the glyph; a 16dp icon is otherwise a frustrating thing to hit.
- */
-@Composable
-private fun IconButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    contentDescription: String,
-    tint: androidx.compose.ui.graphics.Color,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier
-            .clip(RoundedCornerShape(6.dp))
-            .clickable { onClick() }
-            .padding(6.dp),
-    ) {
-        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(18.dp))
+/** `3m ago`, `just now`, and so on. */
+internal fun relativeAge(millis: Long, now: Long = System.currentTimeMillis()): String {
+    val seconds = ((now - millis) / 1000).coerceAtLeast(0)
+    return when {
+        seconds < 10 -> "just now"
+        seconds < 60 -> "${seconds}s ago"
+        seconds < 3600 -> "${seconds / 60}m ago"
+        seconds < 86_400 -> "${seconds / 3600}h ago"
+        else -> "${seconds / 86_400}d ago"
     }
 }
 
 /**
  * The add-device dialog.
  *
- * The host field is deliberately free text: the user may type an IP or a
- * MagicDNS name, and both are valid. The port is a number field and defaults to
- * the port grunt listens on.
+ * Host is free text: an IP or a MagicDNS name are both valid, and guessing
+ * which the user has would be worse than asking.
  */
 @Composable
 private fun AddDeviceDialog(
+    suggestedHost: String,
     onDismiss: () -> Unit,
     onAdd: (host: String, port: Int, name: String?) -> Unit,
 ) {
@@ -299,17 +318,18 @@ private fun AddDeviceDialog(
         text = {
             Column {
                 Text(
-                    "Your PC's tailnet address. Run `tailscale ip -4` on the laptop " +
-                        "if you do not know it.",
+                    "The laptop's tailnet address. Run `tailscale ip -4` on it if " +
+                        "you do not know it.",
                     color = t.muted,
-                    fontSize = 16.sp,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
                 )
                 VSpace(3)
                 OutlinedTextField(
                     value = host,
                     onValueChange = { host = it },
                     label = { Text("Address") },
-                    placeholder = { Text("100.108.177.46") },
+                    placeholder = { Text(if (suggestedHost.isNotEmpty()) suggestedHost else "100.x.y.z") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )

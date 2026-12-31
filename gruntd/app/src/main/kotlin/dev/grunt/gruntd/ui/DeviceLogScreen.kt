@@ -1,20 +1,17 @@
 package dev.grunt.gruntd.ui
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -27,19 +24,23 @@ import dev.grunt.gruntd.data.ConnectionEvent
 import dev.grunt.gruntd.data.Device
 
 /**
- * The connection log for one device.
+ * One device's log, and how to point it at this phone.
  *
- * A separate screen rather than an expander on the device row: the list stays
- * scannable, and a long history gets the whole display instead of a cramped
- * inset. This is where the failure reason lives, since it is the thing you
- * actually came to read.
+ * The important thing on this screen is the address block: the laptop dials the
+ * phone, so that string is what has to be set on the other machine. The log
+ * below it records connections that actually arrived, which is the only thing
+ * that proves the path works.
  */
 @Composable
 fun DeviceLogScreen(
     device: Device,
+    listenerAddress: String?,
+    listenerPort: Int,
+    inboundCount: Long,
+    lastInboundAt: Long?,
     events: List<ConnectionEvent>,
-    onBack: () -> Unit,
     onClear: () -> Unit,
+    onBack: () -> Unit,
 ) {
     val t = LocalGruntTokens.current
 
@@ -49,24 +50,21 @@ fun DeviceLogScreen(
             .verticalScroll(rememberScrollState())
             .padding(t.s4),
     ) {
-        // A back row rather than relying on the platform back gesture, so the
-        // way out is visible.
         Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(bottom = t.s3),
+            Modifier.fillMaxWidth().padding(bottom = t.s3),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                Icons.Filled.ArrowBack,
-                contentDescription = "Back",
-                tint = t.accent,
+            Text(
+                "← Back",
+                color = t.accent,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
                     .clickable { onBack() }
-                    .padding(4.dp),
+                    .padding(horizontal = t.s2, vertical = t.s1),
             )
-            Spacer(Modifier.width(t.s2))
+            Spacer(Modifier.width(t.s3))
             Text(
                 device.name,
                 color = t.ink,
@@ -74,48 +72,50 @@ fun DeviceLogScreen(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
-            if (events.isNotEmpty()) {
-                Text(
-                    "Clear",
-                    color = t.accent,
-                    fontSize = 14.sp,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable { onClear() }
-                        .padding(horizontal = t.s2, vertical = t.s1),
-                )
-            }
         }
 
-        SectionHeader("Connection")
+        // ------------------------------------------------------------- how to use
+        SectionHeader("Connect")
         VSpace(3)
         Panel {
             Column {
-                LabeledRow("Address", "${device.host}:${device.port}")
+                Caption("Set this on the laptop:")
+                VSpace(2)
+                Text(
+                    "GRUNT_PHONE_ENDPOINT=http://${listenerAddress ?: "phone"}:$listenerPort",
+                    color = t.accent,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                )
+                VSpace(3)
+                Rule()
+                VSpace(2)
                 LabeledRow("Endpoint", device.endpoint)
+                LabeledRow("Inbound calls", inboundCount.toString())
                 LabeledRow(
-                    "Last known",
-                    when {
-                        device.lastCheckedAt == null -> "never checked"
-                        device.reachable == true -> "reachable, ${device.lastRttMs ?: 0} ms"
-                        else -> "unreachable"
-                    },
-                    valueColor = when {
-                        device.lastCheckedAt == null -> t.muted
-                        device.reachable == true -> t.ok
-                        else -> t.danger
-                    },
+                    "Last from laptop",
+                    lastInboundAt?.let { relativeAge(it) } ?: "never",
+                    valueColor = if (lastInboundAt != null) t.ok else t.muted,
                 )
             }
         }
 
         VSpace(4)
 
+        // ------------------------------------------------------------------ log
         SectionHeader(
-            "Attempts",
+            "Log",
             trailing = {
                 if (events.isNotEmpty()) {
-                    Text("${events.size}", color = t.muted, fontSize = 14.sp)
+                    Text(
+                        "Clear",
+                        color = t.accent,
+                        fontSize = 14.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { onClear() }
+                            .padding(horizontal = t.s2, vertical = t.s1),
+                    )
                 }
             },
         )
@@ -123,7 +123,8 @@ fun DeviceLogScreen(
 
         if (events.isEmpty()) {
             Notice(
-                "Nothing logged yet. Check the connection from the devices screen.",
+                "Nothing logged yet. Start grunt on the laptop and run a " +
+                    "getInfo against this phone to see it appear.",
                 color = t.muted,
             )
         } else {
@@ -136,11 +137,10 @@ fun DeviceLogScreen(
 }
 
 /**
- * One attempt.
+ * One recorded attempt.
  *
- * The reason is the point of this screen, so it is the widest element and wraps
- * rather than truncating: "connection refused (is grunt running?)" is the whole
- * answer, and cutting it off would waste the check.
+ * The detail wraps rather than truncating: a truncated failure reason is the one
+ * thing that would make this screen useless.
  */
 @Composable
 private fun EventRow(event: ConnectionEvent) {
@@ -149,11 +149,7 @@ private fun EventRow(event: ConnectionEvent) {
 
     Column(Modifier.fillMaxWidth().padding(vertical = t.s3)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                event.time(),
-                color = t.muted,
-                fontSize = 13.sp,
-            )
+            Text(event.time(), color = t.muted, fontSize = 13.sp)
             Spacer(Modifier.width(t.s3))
             Text(
                 event.outcome,
@@ -162,20 +158,11 @@ private fun EventRow(event: ConnectionEvent) {
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
             )
-            Text(
-                event.age(),
-                color = t.muted,
-                fontSize = 12.sp,
-            )
+            Text(event.age(), color = t.muted, fontSize = 12.sp)
         }
         if (event.detail.isNotEmpty()) {
             Spacer(Modifier.height(2.dp))
-            Text(
-                event.detail,
-                color = t.inkSoft,
-                fontSize = 14.sp,
-                lineHeight = 19.sp,
-            )
+            Text(event.detail, color = t.inkSoft, fontSize = 14.sp, lineHeight = 19.sp)
         }
     }
 }

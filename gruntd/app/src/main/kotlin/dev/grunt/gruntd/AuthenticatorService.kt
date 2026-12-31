@@ -33,6 +33,7 @@ class AuthenticatorService : Service() {
 
     private var server: Server? = null
     private var core: Ctap2Core? = null
+    private var inbound: InboundObserver? = null
 
     /** Exposed so the UI can show the bound address without duplicating the logic. */
     companion object {
@@ -45,6 +46,32 @@ class AuthenticatorService : Service() {
         @Volatile
         var lastStatus: String = "not started"
             private set
+
+        /** When the laptop last reached us, or null if it never has. */
+        @Volatile
+        var lastInboundAt: Long? = null
+            private set
+
+        /** How many RPCs have arrived since the service started. */
+        @Volatile
+        var inboundCount: Long = 0
+            private set
+
+        /**
+         * Bumped on every inbound call, so the UI can recompose.
+         *
+         * A plain volatile read would not trigger recomposition, and the whole
+         * point of showing this is that it changes while the user watches.
+         */
+        private val _inboundTick = kotlinx.coroutines.flow.MutableStateFlow(0L)
+        val inboundTick: kotlinx.coroutines.flow.StateFlow<Long> = _inboundTick
+
+        /** Record an inbound call. Called from the gRPC interceptor. */
+        fun noteInbound(at: Long) {
+            lastInboundAt = at
+            inboundCount++
+            _inboundTick.value = inboundCount
+        }
 
         /** The device the last assertion was for, shown in the notification. */
         @Volatile
@@ -147,8 +174,20 @@ class AuthenticatorService : Service() {
         )
         core = built
 
+        // Every inbound call is recorded, so the UI can show that the laptop
+        // actually reached us. The phone is the server; nothing it dials out to
+        // would prove anything.
+        val observer = InboundObserver { call ->
+            noteInbound(call.at)
+            Log.i(TAG, "inbound: ${call.method} from ${call.peer}")
+        }
+        inbound = observer
+
         val bound = Grpc.newServerBuilderForPort(PORT, InsecureServerCredentials.create())
-            .addService(GruntTransportService(built))
+            .addService(io.grpc.ServerInterceptors.intercept(
+                GruntTransportService(built),
+                observer,
+            ))
             .build()
             .start()
 

@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.grunt.gruntd.AuthenticatorService
 import dev.grunt.gruntd.StoredCredential
 
 /**
@@ -62,6 +63,8 @@ fun GruntApp(
     biometricStatus: String,
     tailnetAddress: String?,
     serverRunning: Boolean,
+    inboundCount: Long,
+    lastInboundAt: Long?,
     onDeleteCredential: (StoredCredential) -> Unit,
     onRestartServer: () -> Unit,
 ) {
@@ -115,7 +118,14 @@ fun GruntApp(
             }
 
             when (screen) {
-                Screen.DEVICES -> DevicesScreen(vm)
+                Screen.DEVICES -> DevicesScreen(
+                    vm = vm,
+                    listenerAddress = tailnetAddress,
+                    listenerPort = AuthenticatorService.PORT,
+                    serverRunning = serverRunning,
+                    inboundCount = inboundCount,
+                    lastInboundAt = lastInboundAt,
+                )
                 Screen.CREDENTIALS -> CredentialsScreen(
                     credentials = credentials,
                     loading = credentialsLoading,
@@ -129,17 +139,19 @@ fun GruntApp(
                     onRestartServer = onRestartServer,
                 )
                 Screen.DEVICE_LOG -> {
-                    // A removed device has no log to show, so fall back rather
-                    // than rendering an empty screen with no way out.
                     val device = vm.logDevice()
                     if (device == null) {
                         vm.select(Screen.DEVICES)
                     } else {
                         DeviceLogScreen(
                             device = device,
+                            listenerAddress = tailnetAddress,
+                            listenerPort = AuthenticatorService.PORT,
+                            inboundCount = inboundCount,
+                            lastInboundAt = lastInboundAt,
                             events = vm.connectionLog.forDevice(device.id),
+                            onClear = { vm.connectionLog.clear(device.id) },
                             onBack = { vm.select(Screen.DEVICES) },
-                            onClear = { vm.connectionLog.clear(device.id); vm.select(Screen.DEVICES) },
                         )
                     }
                 }

@@ -81,6 +81,12 @@ class MainActivity : FragmentActivity() {
             }
 
             GruntTheme(mode = ThemeMode.fromName(themeMode)) {
+                // Observing the tick is what makes the counts update live: a
+                // plain volatile read would never trigger recomposition.
+                val tick by AuthenticatorService.inboundTick.collectAsState()
+                val inboundCount = tick
+                val lastInboundAt = AuthenticatorService.lastInboundAt
+
                 GruntApp(
                     vm = vm,
                     credentials = credentials,
@@ -88,6 +94,8 @@ class MainActivity : FragmentActivity() {
                     biometricStatus = BiometricSupport.describe(this),
                     tailnetAddress = AuthenticatorService.tailnetAddress(),
                     serverRunning = serverEnabled,
+                    inboundCount = inboundCount,
+                    lastInboundAt = lastInboundAt,
                     onDeleteCredential = { credential ->
                         // Fire and forget: the list reloads when the token bumps,
                         // and a CoroutineScope tied to the composition would be
