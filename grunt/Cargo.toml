@@ -1,0 +1,67 @@
+[package]
+name = "grunt"
+version = "0.1.0"
+edition = "2021"
+description = "Virtual FIDO2 HID device that relays CTAP2 to the phone"
+license = "AGPL-3.0-or-later"
+
+[features]
+# Compiles the in-process gRPC test double (`src/grpc_test_server.rs`) so
+# integration tests under `tests/` can drive `GrpcPhone` with no phone. Off by
+# default: the shipped binary never contains it. Unit tests get it via
+# `cfg(test)` regardless.
+test-support = []
+
+[[bin]]
+name = "grunt"
+path = "src/main.rs"
+
+[lib]
+name = "grunt"
+path = "src/lib.rs"
+
+# Integration tests need the in-process gRPC test double. `required-features`
+# makes plain `cargo test` skip this target instead of failing to compile it;
+# run it with `cargo test --features test-support`.
+[[test]]
+name = "phone_transport"
+path = "tests/phone_transport.rs"
+required-features = ["test-support"]
+
+[dependencies]
+# CTAPHID framing, channel management and the Linux UHID virtual device.
+# We use it only as a transport; the CTAP2 command handler is ours (it
+# forwards CBOR to the phone over gRPC instead of answering locally).
+soft-fido2-transport = { version = "0.22", default-features = false }
+libc = "0.2"
+
+# gRPC client to gruntd on the phone (see src/grpc_phone.rs).
+#
+# Plaintext for now, deliberately: mTLS pinned to the laptop's tailnet node
+# identity is a later step, so tonic's default transport is enough and no
+# rustls/TLS feature is enabled here. Adding TLS later means a feature flag on
+# tonic and an identity to pin; nothing else in this crate changes.
+tonic = "0.14"
+# Since tonic 0.14 the prost codec lives in its own crate, and the generated
+# client/server code refers to it by name, so it must be a direct dependency.
+tonic-prost = "0.14"
+prost = "0.14"
+
+# GrpcPhone owns its own runtime because it is driven from grunt's synchronous
+# CTAPHID loop; see the comment in src/grpc_phone.rs. `rt` is the current-thread
+# runtime, `rt-multi-thread` is not needed but cheap and useful in tests.
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "net", "time", "macros"] }
+
+# Stream adapters shared by the client and the test-double server:
+# `ReceiverStream` feeds a channel into a gRPC stream, `TcpListenerStream`
+# turns the test server's bound listener into the incoming connection stream.
+tokio-stream = { version = "0.1", features = ["net"] }
+
+[build-dependencies]
+# In tonic 0.14 the codegen entry point moved out of `tonic-build` (now just
+# the service-code emitter) into `tonic-prost-build`, the prost-specific front
+# end. `tonic-build` is still needed underneath; both are pinned together.
+tonic-build = "0.14"
+tonic-prost-build = "0.14"
+# PROTOC is not assumed installed; build.rs uses the vendored binary.
+protoc-bin-vendored = "3"

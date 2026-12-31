@@ -1,0 +1,94 @@
+// grunt.proto — transport contract between the laptop-side virtual FIDO2 HID
+// device (`grunt`) and the phone-side authenticator (`gruntd`).
+//
+// Design invariant: the laptop is a dumb wire. It relays raw CTAP2 CBOR bytes
+// and owns no keys and no policy. The phone owns the keys (StrongBox) and every
+// policy decision (per-assertion biometric approval).
+//
+// Framing model
+// -------------
+// The laptop handles CTAPHID framing on the wire (USB HID reports) and
+// reassembles each transaction's payload. It then opens, per CTAPHID
+// transaction, exactly ONE bidirectional stream via Transact().
+//
+//   laptop -> phone :  INIT   (channel opened; transaction_id = CTAPHID CID)
+//                      MSG    (one or more; the CTAP2 CBOR request, possibly
+//                              split across multiple MSG frames)
+//   phone  -> laptop:  KEEPALIVE (zero or more; emitted every 2s while the
+//                                 phone-side approval prompt is open)
+//                      MSG    (the CTAP2 CBOR response; possibly split)
+//   either direction:  CANCEL (peer aborted the transaction)
+//
+// The stream is half-duplex in practice: after the laptop finishes its request
+// MSG frames it waits; the phone emits KEEPALIVE and/or its response MSG frames.
+//
+// Constraints
+// -----------
+//   * transaction_id is an 8-byte CTAPHID channel id (CID) and is constant for
+//     the lifetime of one stream. It is carried on every frame for
+//     traceability; it is not required to be globally unique across streams.
+//   * Total response payload per transaction is capped at 8 KB.
+//   * Timeout is 30s per transaction, measured from stream open. On expiry
+//     either side may send CANCEL and close; the laptop maps this to a CTAPHID
+//     error (keepalive timeout / operation denied).
+//   * The transport does not interpret CBOR. MSG payloads are opaque CTAP2
+//     CBOR (CTAP 2.1 message encoding) in both directions.
+
+syntax = "proto3";
+
+package grunt.transport.v1;
+
+option java_multiple_files = true;
+option java_package = "dev.grunt.gruntd.transport";
+option java_outer_classname = "GruntTransportProto";
+option go_package = "github.com/tanmay/phone-passkey/gen/grunt/transport/v1;transportv1";
+
+// FrameType enumerates the frame kinds that may appear on a Transact stream.
+//
+// INIT      Opens the transaction. Payload is empty. Sent once by the laptop
+//           as the first frame on the stream.
+// MSG       Carries CTAP2 CBOR. May occur multiple times in either direction;
+//           ordering is significant and the concatenation of all MSG payloads
+//           for a direction forms the complete request/response.
+// CANCEL    Requests abort of the transaction. Payload is empty. Either side
+//           may send it at any time; the receiver tears down the stream.
+// KEEPALIVE Carries no CTAP2 data and is transport-level only. Sent by the
+//           phone every 2s while the approval prompt is open so the laptop can
+//           keep the CTAPHID client (libfido2/OpenSSH) alive. Payload is empty.
+enum FrameType {
+  FRAME_TYPE_UNSPECIFIED = 0;
+  FRAME_TYPE_INIT = 1;
+  FRAME_TYPE_MSG = 2;
+  FRAME_TYPE_CANCEL = 3;
+  FRAME_TYPE_KEEPALIVE = 4;
+}
+
+// Frame is a single unit on a Transact stream.
+message Frame {
+  // CTAPHID channel id (CID). Exactly 8 bytes. Constant for the stream.
+  bytes transaction_id = 1;
+
+  // Kind of this frame. See FrameType.
+  FrameType type = 2;
+
+  // Opaque CTAP2 CBOR bytes for MSG frames; empty for INIT/CANCEL/KEEPALIVE.
+  // Response payloads are capped at 8 KB per transaction.
+  bytes payload = 3;
+}
+
+// GruntTransport is the single RPC surface between laptop and phone.
+service GruntTransport {
+  // Transact runs one CTAPHID transaction end to end.
+  //
+  // Client (laptop) sends: INIT, then one or more MSG frames with the CTAP2
+  // CBOR request. It then reads until it has the full response or the stream
+  // ends.
+  //
+  // Server (phone) sends: KEEPALIVE frames at ~2s intervals while the approval
+  // prompt is open, then one or more MSG frames with the CTAP2 CBOR response.
+  //
+  // Either side may emit CANCEL and close at any time. A transaction that is
+  // not completed within 30s is cancelled by either peer. Response size is
+  // capped at 8 KB; a larger response is a protocol error.
+  rpc Transact(stream Frame) returns (stream Frame);
+}
