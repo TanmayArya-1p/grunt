@@ -1,5 +1,8 @@
 package dev.grunt.gruntd.ui
 
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import dev.grunt.gruntd.ApprovalMode
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,12 +46,17 @@ fun SettingsScreen(
     biometricStatus: String,
     tailnetAddress: String?,
     onRestartServer: () -> Unit,
+    onEnrolBiometrics: () -> Unit,
 ) {
+    // The status string is the human-readable result from BiometricManager.
+    // Anything other than a successful enrolment means signing with a prompt
+    // cannot work, so the row offers a way to fix it rather than stating it.
+    val biometricsEnrolled = biometricStatus == "enrolled"
     val t = LocalGruntTokens.current
     val themeMode by vm.settings.themeMode.collectAsState()
     val cacheMinutes by vm.settings.cacheWindowMinutes.collectAsState()
     val serverEnabled by vm.settings.serverEnabled.collectAsState()
-    val autoApprove by vm.settings.autoApprove.collectAsState()
+    val mode by vm.settings.approvalMode.collectAsState()
     val serverStatus by vm.serverStatus.collectAsState()
     val devices by vm.settings.devices.collectAsState()
 
@@ -95,10 +103,13 @@ fun SettingsScreen(
         SectionHeader("Approval")
         VSpace(3)
 
-        if (autoApprove) {
+        if (mode != ApprovalMode.BIOMETRIC) {
             Notice(
-                "Signatures are granted without asking. Turn this off to require " +
-                    "your fingerprint.",
+                if (mode == ApprovalMode.AUTO) {
+                    "Signatures are granted without asking."
+                } else {
+                    "A shake is checked by this app, not by the phone's hardware."
+                },
                 color = t.warn,
             )
             VSpace(3)
@@ -106,21 +117,40 @@ fun SettingsScreen(
 
         Panel {
             Column {
-                ToggleRow(
-                    label = "Sign without asking",
-                    detail = if (autoApprove) {
-                        "Any process on your tailnet can obtain a signature."
-                    } else {
-                        "Each signature asks for your fingerprint."
-                    },
-                    checked = autoApprove,
-                    onCheckedChange = { vm.settings.setAutoApprove(it) },
-                    warn = autoApprove,
-                )
-                VSpace(3)
-                Rule()
-                VSpace(3)
-                LabeledRow("Biometrics", biometricStatus, valueColor = if (biometricStatus == "enrolled") t.ok else t.warn)
+                ApprovalMode.entries.forEachIndexed { index, option ->
+                    ModeOption(
+                        mode = option,
+                        selected = option == mode,
+                        onSelect = { vm.settings.setApprovalMode(option) },
+                    )
+                    if (index != ApprovalMode.entries.lastIndex) Rule()
+                }
+            }
+        }
+
+        if (!biometricsEnrolled && mode == ApprovalMode.BIOMETRIC) {
+            VSpace(3)
+            Panel {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "No fingerprint enrolled",
+                            color = t.warn,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        VSpace(1)
+                        Text(
+                            "Fingerprint approval needs one. Either enrol a " +
+                                "fingerprint, or switch to shake.",
+                            color = t.inkSoft,
+                            fontSize = 15.sp,
+                            lineHeight = 21.sp,
+                        )
+                    }
+                    Spacer(Modifier.width(t.s3))
+                    SecondaryButton("Enrol", color = t.accent, onClick = onEnrolBiometrics)
+                }
             }
         }
 
@@ -140,7 +170,7 @@ fun SettingsScreen(
             Text(
                 if (cacheMinutes == 0) "off" else "${cacheMinutes}m",
                 color = t.accent,
-                fontSize = 16.sp,
+                fontSize = 17.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.width(40.dp),
             )
@@ -199,7 +229,7 @@ private fun ChoiceRow(
 ) {
     val t = LocalGruntTokens.current
     Column {
-        Text(label, color = t.muted, fontSize = 15.sp)
+        Text(label, color = t.inkSoft, fontSize = 16.sp)
         VSpace(2)
         Row(horizontalArrangement = Arrangement.spacedBy(t.s2)) {
             options.forEach { (value, display) ->
@@ -219,7 +249,7 @@ private fun ChoiceRow(
                     Text(
                         display,
                         color = if (isSelected) t.onAccent else t.inkSoft,
-                        fontSize = 15.sp,
+                        fontSize = 16.sp,
                     )
                 }
             }
@@ -242,11 +272,75 @@ private fun ToggleRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(label, color = if (warn) t.warn else t.ink, fontSize = 16.sp)
+            Text(label, color = if (warn) t.warn else t.ink, fontSize = 17.sp)
             VSpace(1)
-            Text(detail, color = t.muted, fontSize = 16.sp, lineHeight = 16.sp)
+            Text(detail, color = t.inkSoft, fontSize = 15.sp, lineHeight = 21.sp)
         }
         Spacer(Modifier.width(t.s3))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            // Material 3's default switch colours are derived from the colour
+            // scheme's primary container, which on this palette rendered as a
+            // featureless grey pill. Setting them explicitly is what makes the
+            // on/off state readable.
+            colors = androidx.compose.material3.SwitchDefaults.colors(
+                checkedThumbColor = t.onAccent,
+                checkedTrackColor = t.accent,
+                checkedBorderColor = t.accent,
+                uncheckedThumbColor = t.muted,
+                uncheckedTrackColor = t.surface2,
+                uncheckedBorderColor = t.line,
+            ),
+        )
+    }
+}
+
+/**
+ * One approval mode.
+ *
+ * A radio row rather than a dropdown: with three options the trade-off between
+ * them is the point, and a menu would hide two of the three explanations while
+ * the user decides.
+ */
+@Composable
+private fun ModeOption(
+    mode: ApprovalMode,
+    selected: Boolean,
+    onSelect: () -> Unit,
+) {
+    val t = LocalGruntTokens.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(t.radius))
+            .clickable { onSelect() }
+            .padding(vertical = t.s3),
+        verticalAlignment = Alignment.Top,
+    ) {
+        RadioButton(
+            selected = selected,
+            onClick = onSelect,
+            colors = RadioButtonDefaults.colors(
+                selectedColor = t.accent,
+                unselectedColor = t.muted,
+            ),
+        )
+        Spacer(Modifier.width(t.s2))
+        Column(Modifier.weight(1f)) {
+            Text(
+                mode.label,
+                color = if (selected) t.accent else t.ink,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            VSpace(1)
+            Text(
+                mode.detail,
+                color = t.inkSoft,
+                fontSize = 15.sp,
+                lineHeight = 21.sp,
+            )
+        }
     }
 }

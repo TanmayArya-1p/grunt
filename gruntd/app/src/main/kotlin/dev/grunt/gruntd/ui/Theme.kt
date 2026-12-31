@@ -68,47 +68,48 @@ data class Palette(
 /**
  * Chirpy dark. The style's own scheme, and the default.
  *
- * `--warn` is `#ffa500` and `--ok` is `#2bcc2b`, straight from the tokens.
- * Chirpy has no error colour because a notebook has nothing to fail; `#f28b82`
- * is added here and matches the palette's weight rather than shouting.
+ * The reference palette's `--muted` (`#868686`) is used sparingly: on a phone
+ * at arm's length it reads as disabled rather than secondary. Most text that
+ * would be muted on the web is `inkSoft` here, and hierarchy comes from weight
+ * and size instead. `muted` is kept for genuinely de-emphasised metadata like
+ * timestamps, where a lower contrast is the point.
  */
 val ChirpyDark = Palette(
-    neutral = Color(0xFF1B1B1E),
-    ink = Color(0xFFCCCCCC),
-    inkSoft = Color(0xFFAFB0B1),
-    muted = Color(0xFF868686),
-    surface = Color(0xFF1E1E1E),
-    surface2 = Color(0xFF252526),
-    line = Color(0xFF2C2D2D),
+    neutral = Color(0xFF17171A),
+    ink = Color(0xFFF2F2F2),
+    inkSoft = Color(0xFFD4D5D7),
+    muted = Color(0xFF9A9A9E),
+    surface = Color(0xFF1E1E22),
+    surface2 = Color(0xFF27272C),
+    line = Color(0xFF34343A),
     primary = Color(0xFF8AB4F8),
-    accent = Color(0xFF526C96),
-    onPrimary = Color(0xFF16181D),
-    success = Color(0xFF2BCC2B),
-    warning = Color(0xFFFFA500),
-    error = Color(0xFFF28B82),
+    accent = Color(0xFF5B7FC7),
+    onPrimary = Color(0xFF14161A),
+    success = Color(0xFF4ADE80),
+    warning = Color(0xFFFBBF24),
+    error = Color(0xFFF87171),
     isDark = true,
 )
 
 /**
  * Chirpy light.
  *
- * The style is dark-first and its own light scheme was left out upstream, so
- * this is derived: the surface steps invert, and the accent darkens so it still
- * reads as a link against paper rather than glowing.
+ * The style is dark-first; this is derived so the surface steps invert and the
+ * accent darkens enough to still read as a link against paper.
  */
 val ChirpyLight = Palette(
-    neutral = Color(0xFFFAFAF9),
-    ink = Color(0xFF1F1F21),
-    inkSoft = Color(0xFF3C3C3F),
-    muted = Color(0xFF6E6E71),
+    neutral = Color(0xFFF7F7F6),
+    ink = Color(0xFF141416),
+    inkSoft = Color(0xFF35353A),
+    muted = Color(0xFF6A6A70),
     surface = Color(0xFFFFFFFF),
-    surface2 = Color(0xFFF2F2F1),
-    line = Color(0xFFE2E2E0),
-    primary = Color(0xFF2F5FA8),
-    accent = Color(0xFF1E4275),
-    onPrimary = Color(0xFFF7F8FA),
-    success = Color(0xFF1B7F1B),
-    warning = Color(0xFF9A5B00),
+    surface2 = Color(0xFFF0F0EE),
+    line = Color(0xFFDCDCDA),
+    primary = Color(0xFF2456A0),
+    accent = Color(0xFF16386B),
+    onPrimary = Color(0xFFFFFFFF),
+    success = Color(0xFF15803D),
+    warning = Color(0xFF8A5300),
     error = Color(0xFFB3261E),
     isDark = false,
 )
@@ -150,16 +151,18 @@ data class GruntTokens(
     /**
      * Card elevation.
      *
-     * `STYLE.md` forbids the *blurred glow* shadow of the web token, but a
-     * completely flat card on a near-black canvas reads as an outline rather
-     * than a surface. A shallow Material elevation adds the depth without the
-     * glow: 2dp is enough to lift the card off the canvas at this contrast,
-     * and the hairline border stays so the edge is still crisp.
+     * 2dp was invisible: on a near-black canvas a shadow has almost nothing to
+     * darken, so it has to be both larger and accompanied by a lighter surface
+     * and a stronger border. The combination is what reads as depth, not the
+     * elevation number alone.
      */
-    val cardElevation = 2.dp
+    val cardElevation = 6.dp
 
     /** Interactive rows sit slightly higher than static cards. */
-    val rowElevation = 1.dp
+    val rowElevation = 3.dp
+
+    /** Sheets, dialogs and anything that floats above the page. */
+    val floatingElevation = 12.dp
 
     /** The `--s1`..`--s8` space scale. */
     val s1 = 4.dp
@@ -197,23 +200,28 @@ val AnnotationMono = FontFamily(
 /**
  * One face throughout, per the style.
  *
- * Mono reads wider than a sans, so the scale is tighter than a typical Android
- * type scale would be at the same nominal size. It is set a step larger than
- * the first pass: mono at 13sp is noticeably harder to read than sans at 13sp,
- * and the earlier scale was tuned as if they were equivalent.
+ * Mono reads wider than a sans, so a mono scale looks smaller than the same
+ * nominal size in a sans. This is set a further step up again: the target is
+ * comfortable reading at arm's length, which for mono is around 16sp for body
+ * text rather than the 14sp a sans would use.
+ *
+ * Every style carries at least `SemiBold`. AnnotationMono's regular weight is
+ * thin on a phone screen at these sizes, and the app is meant to read as
+ * emphatic rather than delicate, so the lightest weight used anywhere is
+ * Medium and body text is SemiBold.
  */
 private val GruntTypography = Typography(
-    displayLarge = TextStyle(fontFamily = AnnotationMono, fontSize = 36.sp, fontWeight = FontWeight.Bold),
-    headlineLarge = TextStyle(fontFamily = AnnotationMono, fontSize = 30.sp, fontWeight = FontWeight.Bold),
-    headlineMedium = TextStyle(fontFamily = AnnotationMono, fontSize = 24.sp, fontWeight = FontWeight.Bold),
-    titleLarge = TextStyle(fontFamily = AnnotationMono, fontSize = 20.sp, fontWeight = FontWeight.Medium),
-    titleMedium = TextStyle(fontFamily = AnnotationMono, fontSize = 17.sp, fontWeight = FontWeight.Medium),
-    bodyLarge = TextStyle(fontFamily = AnnotationMono, fontSize = 17.sp),
-    bodyMedium = TextStyle(fontFamily = AnnotationMono, fontSize = 15.sp),
-    bodySmall = TextStyle(fontFamily = AnnotationMono, fontSize = 16.sp),
-    labelLarge = TextStyle(fontFamily = AnnotationMono, fontSize = 15.sp, fontWeight = FontWeight.Medium),
-    labelMedium = TextStyle(fontFamily = AnnotationMono, fontSize = 16.sp),
-    labelSmall = TextStyle(fontFamily = AnnotationMono, fontSize = 16.sp, fontWeight = FontWeight.Medium),
+    displayLarge = TextStyle(fontFamily = AnnotationMono, fontSize = 40.sp, fontWeight = FontWeight.Bold),
+    headlineLarge = TextStyle(fontFamily = AnnotationMono, fontSize = 34.sp, fontWeight = FontWeight.Bold),
+    headlineMedium = TextStyle(fontFamily = AnnotationMono, fontSize = 26.sp, fontWeight = FontWeight.Bold),
+    titleLarge = TextStyle(fontFamily = AnnotationMono, fontSize = 22.sp, fontWeight = FontWeight.Bold),
+    titleMedium = TextStyle(fontFamily = AnnotationMono, fontSize = 19.sp, fontWeight = FontWeight.Bold),
+    bodyLarge = TextStyle(fontFamily = AnnotationMono, fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
+    bodyMedium = TextStyle(fontFamily = AnnotationMono, fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
+    bodySmall = TextStyle(fontFamily = AnnotationMono, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+    labelLarge = TextStyle(fontFamily = AnnotationMono, fontSize = 16.sp, fontWeight = FontWeight.Bold),
+    labelMedium = TextStyle(fontFamily = AnnotationMono, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+    labelSmall = TextStyle(fontFamily = AnnotationMono, fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
 )
 
 // -------------------------------------------------------------------- theme

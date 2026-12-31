@@ -51,7 +51,7 @@ fun CredentialsScreen(
     ) {
         SectionHeader(
             "Credentials",
-            trailing = { Text("${credentials.size}", color = t.muted, fontSize = 14.sp) },
+            trailing = { Text("${credentials.size}", color = t.muted, fontSize = 15.sp) },
         )
         VSpace(3)
 
@@ -73,13 +73,13 @@ fun CredentialsScreen(
             title = { Text("Delete this passkey?", color = t.ink) },
             text = {
                 Column {
-                    Text(credential.rpId, color = t.accent, fontSize = 16.sp)
+                    Text(credential.rpId, color = t.accent, fontSize = 17.sp)
                     VSpace(2)
                     Text(
                         "The key is destroyed and cannot be recovered. You will " +
                             "need to register again on the site.",
                         color = t.inkSoft,
-                        fontSize = 15.sp,
+                        fontSize = 16.sp,
                     )
                 }
             },
@@ -104,11 +104,11 @@ private fun CredentialCard(credential: StoredCredential, onDelete: () -> Unit) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(credential.rpId, color = t.ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                    Text(credential.rpId, color = t.ink, fontSize = 17.sp, fontWeight = FontWeight.Medium)
                     Text(
                         shortId(credential.credentialId),
-                        color = t.muted,
-                        fontSize = 13.sp,
+                        color = t.inkSoft,
+                        fontSize = 14.sp,
                     )
                 }
                 Pill("Passkey", t.accent)

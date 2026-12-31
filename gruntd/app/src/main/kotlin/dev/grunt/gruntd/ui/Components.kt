@@ -81,13 +81,24 @@ fun SectionHeader(
 }
 
 /**
- * A label and a value, as Chirpy renders a table row.
+ * A definition row: a bold label and its value.
  *
- * Tight vertically: a table of five rows should read as a block rather than as
- * five separate facts. The label is muted and fixed-width so values line up.
+ * Previously this was a muted label with the value beside it and nothing
+ * between rows, which read as two unconnected columns rather than a table. It
+ * now has:
+ *
+ *  - the label in the same weight as body text but bold, not greyed, so it
+ *    reads as a key rather than as disabled text
+ *  - a hairline separator under each row, which is what makes a list of pairs
+ *    legible as a table
+ *  - the value in the accent-free ink, sized the same as the label
+ *
+ * The separator is drawn by the row itself so callers cannot forget it, which is
+ * how the rows ended up unseparated before.
  *
  * @param selectable makes the value long-pressable for copying. Used for
  *   addresses, which are the one thing here a user needs on another machine.
+ * @param last suppresses the separator, for the final row in a group.
  */
 @Composable
 fun LabeledRow(
@@ -96,30 +107,77 @@ fun LabeledRow(
     modifier: Modifier = Modifier,
     valueColor: Color? = null,
     selectable: Boolean = false,
+    last: Boolean = false,
 ) {
     val t = LocalGruntTokens.current
-    Row(
-        modifier.fillMaxWidth().padding(vertical = 5.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Text(
-            label,
-            color = t.muted,
-            fontSize = 15.sp,
-            modifier = Modifier.width(124.dp),
-        )
-        val style = TextStyle(
-            color = valueColor ?: t.ink,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
-        )
-        if (selectable) {
-            SelectionContainer(modifier = Modifier.weight(1f)) {
-                Text(value, style = style)
+    Column(modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = t.s3),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Text(
+                label,
+                color = t.inkSoft,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.width(130.dp),
+            )
+            // `fontFamily = AnnotationMono` is not optional: a bare TextStyle
+            // replaces the inherited LocalTextStyle rather than merging with it,
+            // so omitting the family silently dropped the theme's face and the
+            // value rendered in the platform sans.
+            val style = TextStyle(
+                fontFamily = AnnotationMono,
+                color = valueColor ?: t.ink,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            if (selectable) {
+                SelectionContainer(modifier = Modifier.weight(1f)) {
+                    Text(value, style = style)
+                }
+            } else {
+                Text(value, style = style, modifier = Modifier.weight(1f))
             }
-        } else {
-            Text(value, style = style, modifier = Modifier.weight(1f))
         }
+        if (!last) Rule()
+    }
+}
+
+/**
+ * A value on its own line, for a long string that deserves the full width.
+ *
+ * Used for endpoints and addresses, where a two-column layout would squeeze the
+ * one thing worth reading.
+ */
+@Composable
+fun WideRow(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    valueColor: Color? = null,
+    last: Boolean = false,
+) {
+    val t = LocalGruntTokens.current
+    Column(modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(vertical = t.s3)) {
+            Text(
+                label,
+                color = t.inkSoft,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(t.s1))
+            SelectionContainer {
+                Text(
+                    value,
+                    color = valueColor ?: t.ink,
+                    fontSize = 16.sp,
+                    lineHeight = 21.sp,
+                )
+            }
+        }
+        if (!last) Rule()
     }
 }
 
@@ -145,7 +203,7 @@ fun Pill(
         Text(
             text,
             color = color,
-            fontSize = 16.sp,
+            fontSize = 17.sp,
             fontWeight = FontWeight.Medium,
             modifier = Modifier.padding(horizontal = t.s2, vertical = 3.dp),
         )
@@ -153,13 +211,16 @@ fun Pill(
 }
 
 /**
- * A panel: the surface step, a hairline border, and a shallow lift.
+ * A panel.
  *
- * Material 3's `Card` carries the shape and elevation so the ripple, the
- * clipping and the shadow are the platform's rather than hand-drawn. The
- * elevation is small on purpose: enough to separate the card from a near-black
- * canvas, not enough to glow. The border stays so the edge is crisp even where
- * the shadow is invisible.
+ * Material 3's `Card` carries the shape and elevation so the ripple, clipping
+ * and shadow are the platform's rather than hand-drawn.
+ *
+ * The elevation is set high because a lower value was genuinely invisible: on a
+ * near-black canvas a shadow has almost nothing to darken. Depth here comes from
+ * three things together, which is what actually reads: a surface lighter than
+ * the canvas, a real elevation, and a stronger border than the original
+ * hairline.
  */
 @Composable
 fun Panel(
@@ -179,7 +240,10 @@ fun Panel(
             shape = shape,
             colors = colors,
             border = border,
-            elevation = CardDefaults.cardElevation(defaultElevation = t.rowElevation),
+            elevation = CardDefaults.cardElevation(
+                defaultElevation = t.rowElevation,
+                pressedElevation = t.cardElevation,
+            ),
         ) {
             Box(Modifier.padding(t.s4)) { content() }
         }
@@ -193,6 +257,27 @@ fun Panel(
         ) {
             Box(Modifier.padding(t.s4)) { content() }
         }
+    }
+}
+
+/**
+ * A nested panel, for content inside a [Panel].
+ *
+ * Uses `surface2` so nesting is visible without a second border, which would
+ * read as a box inside a box.
+ */
+@Composable
+fun InsetPanel(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val t = LocalGruntTokens.current
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(t.radius),
+        color = t.surface2,
+    ) {
+        Box(Modifier.padding(t.s3)) { content() }
     }
 }
 
@@ -223,7 +308,14 @@ fun Notice(
             Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(t.s3))
         }
-        Text(text, color = color, fontSize = 15.sp, lineHeight = 18.sp)
+        Text(
+            text,
+            fontFamily = AnnotationMono,
+            color = color,
+            fontSize = 16.sp,
+            lineHeight = 22.sp,
+            fontWeight = FontWeight.Bold,
+        )
     }
 }
 
@@ -253,7 +345,7 @@ fun SecondaryButton(
         ),
         contentPadding = PaddingValues(horizontal = t.s4, vertical = t.s2),
     ) {
-        Text(text, fontSize = 15.sp)
+        Text(text, fontSize = 16.sp)
     }
 }
 
@@ -261,7 +353,15 @@ fun SecondaryButton(
 @Composable
 fun Caption(text: String, modifier: Modifier = Modifier) {
     val t = LocalGruntTokens.current
-    Text(text, color = t.muted, fontSize = 16.sp, lineHeight = 17.sp, modifier = modifier)
+    Text(
+        text,
+        fontFamily = AnnotationMono,
+        color = t.inkSoft,
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
+        fontWeight = FontWeight.Medium,
+        modifier = modifier,
+    )
 }
 
 /** Vertical space on the style's scale. */

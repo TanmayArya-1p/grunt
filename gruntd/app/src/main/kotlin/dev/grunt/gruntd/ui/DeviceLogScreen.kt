@@ -57,7 +57,7 @@ fun DeviceLogScreen(
             Text(
                 "← Back",
                 color = t.accent,
-                fontSize = 15.sp,
+                fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
@@ -68,7 +68,7 @@ fun DeviceLogScreen(
             Text(
                 device.name,
                 color = t.ink,
-                fontSize = 20.sp,
+                fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
@@ -84,7 +84,7 @@ fun DeviceLogScreen(
                 Text(
                     "GRUNT_PHONE_ENDPOINT=http://${listenerAddress ?: "phone"}:$listenerPort",
                     color = t.accent,
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                     lineHeight = 20.sp,
                 )
                 VSpace(3)
@@ -110,7 +110,7 @@ fun DeviceLogScreen(
                     Text(
                         "Clear",
                         color = t.accent,
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
                             .clickable { onClear() }
@@ -149,20 +149,20 @@ private fun EventRow(event: ConnectionEvent) {
 
     Column(Modifier.fillMaxWidth().padding(vertical = t.s3)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(event.time(), color = t.muted, fontSize = 13.sp)
+            Text(event.time(), color = t.inkSoft, fontSize = 14.sp)
             Spacer(Modifier.width(t.s3))
             Text(
                 event.outcome,
                 color = colour,
-                fontSize = 15.sp,
+                fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
             )
-            Text(event.age(), color = t.muted, fontSize = 12.sp)
+            Text(event.age(), color = t.muted, fontSize = 13.sp)
         }
         if (event.detail.isNotEmpty()) {
             Spacer(Modifier.height(2.dp))
-            Text(event.detail, color = t.inkSoft, fontSize = 14.sp, lineHeight = 19.sp)
+            Text(event.detail, color = t.inkSoft, fontSize = 15.sp, lineHeight = 19.sp)
         }
     }
 }

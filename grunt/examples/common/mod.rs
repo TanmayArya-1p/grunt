@@ -108,11 +108,28 @@ impl<'a> Reader<'a> {
 }
 
 /// Encode a CBOR text string.
+///
+/// Handles the 1-, 2- and 4-byte length forms. The earlier version asserted the
+/// string was under 24 bytes, which was fine for rp ids and wrong for the
+/// endpoint URLs the examples now pass.
 pub fn cbor_text(s: &str) -> Vec<u8> {
-    assert!(s.len() < 24, "this helper only handles short strings");
-    let mut v = vec![0x60 | s.len() as u8];
-    v.extend_from_slice(s.as_bytes());
-    v
+    let bytes = s.as_bytes();
+    let n = bytes.len();
+    let mut out = Vec::with_capacity(n + 5);
+    if n < 24 {
+        out.push(0x60 | n as u8);
+    } else if n <= 0xff {
+        out.push(0x78);
+        out.push(n as u8);
+    } else if n <= 0xffff {
+        out.push(0x79);
+        out.extend_from_slice(&(n as u16).to_be_bytes());
+    } else {
+        out.push(0x7a);
+        out.extend_from_slice(&(n as u32).to_be_bytes());
+    }
+    out.extend_from_slice(bytes);
+    out
 }
 
 /// Connect to a phone, exiting with a clear message on failure.

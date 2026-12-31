@@ -34,6 +34,7 @@ class AuthenticatorService : Service() {
     private var server: Server? = null
     private var core: Ctap2Core? = null
     private var inbound: InboundObserver? = null
+    private var shakeDetector: ShakeDetector? = null
 
     /** Exposed so the UI can show the bound address without duplicating the logic. */
     companion object {
@@ -117,6 +118,13 @@ class AuthenticatorService : Service() {
         super.onCreate()
         createChannel()
         startForeground(NOTIFICATION_ID, buildNotification("starting…"))
+
+        // The shake detector runs for the life of the service. It only acts when
+        // a request is outstanding, so an idle phone is unaffected.
+        shakeDetector = ShakeDetector(this) { ShakeApprovalGate.approveOutstanding() }.also {
+            if (it.available) it.start() else Log.w(TAG, "no accelerometer: shake approval unavailable")
+        }
+
         try {
             startServer()
         } catch (e: Throwable) {
@@ -133,6 +141,7 @@ class AuthenticatorService : Service() {
     }
 
     override fun onDestroy() {
+        shakeDetector?.stop()
         server?.shutdown()
         server = null
         lastStatus = "stopped"
@@ -141,7 +150,6 @@ class AuthenticatorService : Service() {
 
     private fun startServer() {
         val settings = dev.grunt.gruntd.data.SettingsStore(this)
-        val autoApprove = settings.autoApprove.value
 
         val credentials = EncryptedFileCredentialStore(
             file = File(filesDir, CREDENTIALS_FILE),
@@ -151,25 +159,49 @@ class AuthenticatorService : Service() {
             cipher = AesGcmPayloadCipher { KeystoreFileKey.provide() },
         )
 
-        // One closure decides both the gate and whether keys demand a fingerprint.
-        // They must agree: an auto-approving gate with auth-required keys would
-        // fail every signature with KEY_USER_NOT_AUTHENTICATED.
+        // The gate and the key policy are derived together from one setting,
+        // because they are not independent. A key created with
+        // `setUserAuthenticationRequired(true)` refuses to sign without a
+        // Keystore auth token, and only a `BiometricPrompt` can produce one. So
+        // only the biometric mode can use hardware-bound keys; the others decide
+        // in-app whether a gesture happened, and nothing below them can tell.
         //
-        // When auto-approve is off the service cannot show the prompt itself: a
-        // `BiometricPrompt` needs a FragmentActivity, and the service has none.
-        // The gate therefore denies, and keys are created with per-use auth so
-        // the hardware enforces it regardless. `BiometricApprovalGate` is the
-        // implementation for when the prompt is driven from an activity again.
-        val gate: dev.grunt.gruntd.SigningApprovalGate =
-            if (autoApprove) AutoApproveGate() else DenyAllApprovalGate()
+        // Mixing them is what produced `KEY_USER_NOT_AUTHENTICATED` on the first
+        // on-device run: a shake-approved signature against a key that wanted a
+        // fingerprint. See [ApprovalMode] for the full table.
+        val mode = settings.approvalMode.value
+
+        val gate: dev.grunt.gruntd.SigningApprovalGate = when (mode) {
+            ApprovalMode.AUTO -> AutoApproveGate()
+            ApprovalMode.SHAKE -> ShakeApprovalGate(this)
+            // The prompt needs a FragmentActivity, which a Service is not, so
+            // the gate denies here and the activity drives the real prompt. Keys
+            // are still auth-bound below, so the hardware refuses regardless.
+            ApprovalMode.BIOMETRIC -> DenyAllApprovalGate()
+        }
+
         val recording = RecordingGate(gate) { rpId, approved, cached ->
             lastRpId = rpId
             updateNotification(if (approved) "signed for $rpId" else "denied $rpId")
+            // A confirmation, because the request notification disappearing is
+            // otherwise indistinguishable from a timeout.
+            ApprovalNotification.showResult(
+                this,
+                rpId = rpId,
+                approved = approved,
+                detail = when {
+                    cached -> "Covered by an earlier approval"
+                    approved -> "Signed by this phone"
+                    else -> "No signature was produced"
+                },
+            )
         }
+
+        val keys = StrongBoxKeys(requireUserAuth = mode.keysCanBeAuthBound)
 
         val built = Ctap2Core(
             approvalGate = recording,
-            keys = StrongBoxKeys(requireUserAuth = !autoApprove),
+            keys = keys,
             credentials = credentials,
         )
         core = built
@@ -199,7 +231,7 @@ class AuthenticatorService : Service() {
             append(PORT)
         }
         Log.i(TAG, lastStatus)
-        updateNotification(if (autoApprove) "listening, auto-approve on" else "listening")
+        updateNotification("listening, ${mode.label.lowercase()} approval")
     }
 
     /**

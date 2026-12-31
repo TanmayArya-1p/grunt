@@ -14,6 +14,20 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Not required on API 33+, but declaring it lets the shake listener
+         receive events while the screen is off, which is the whole point of
+         approving from the lock screen. -->
+    <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" />
+
+    <!-- A vibrate on a pending request, so the phone is noticeable in a pocket. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- Shaking the phone is the approval gesture; without an accelerometer the
+         app falls back to the in-app path. -->
+    <uses-feature
+        android:name="android.hardware.sensor.accelerometer"
+        android:required="false" />
+
     <!-- Not required on this device, but declaring it is what lets the app ask
          for StrongBox on hardware that has one. The target phone does not, and
          StrongBoxKeys falls back to the TEE rather than failing. -->
@@ -39,11 +53,19 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- Handles the Deny action on the approval notification without
+             launching an activity. -->
+        <receiver
+            android:name=".ApprovalReceiver"
+            android:exported="false" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:windowSoftInputMode="adjustResize">
+            android:windowSoftInputMode="adjustResize"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

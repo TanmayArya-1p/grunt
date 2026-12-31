@@ -1,5 +1,7 @@
 package dev.grunt.gruntd.data
 
+import dev.grunt.gruntd.ApprovalMode
+
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -82,8 +84,26 @@ class SettingsStore(context: Context) {
     private val _serverEnabled = MutableStateFlow(prefs.getBoolean(KEY_SERVER_ENABLED, true))
     val serverEnabled: StateFlow<Boolean> = _serverEnabled.asStateFlow()
 
-    private val _autoApprove = MutableStateFlow(prefs.getBoolean(KEY_AUTO_APPROVE, true))
-    val autoApprove: StateFlow<Boolean> = _autoApprove.asStateFlow()
+    /**
+     * How a signature is approved.
+     *
+     * Defaults to [ApprovalMode.SHAKE]: a real gesture, but one that works from
+     * the lock screen, which is where the phone is when a passkey is wanted.
+     * See the enum for why the modes cannot be mixed.
+     *
+     * A stale value from an older install is respected rather than overwritten;
+     * silently changing a security setting on upgrade would be worse than an
+     * inconvenient one.
+     */
+    private val _approvalMode = MutableStateFlow(
+        ApprovalMode.fromName(prefs.getString(KEY_APPROVAL_MODE, null)),
+    )
+    val approvalMode: StateFlow<ApprovalMode> = _approvalMode.asStateFlow()
+
+    fun setApprovalMode(mode: ApprovalMode) {
+        _approvalMode.value = mode
+        prefs.edit().putString(KEY_APPROVAL_MODE, mode.name).apply()
+    }
 
     // ------------------------------------------------------------------ devices
 
@@ -161,24 +181,12 @@ class SettingsStore(context: Context) {
         prefs.edit().putBoolean(KEY_SERVER_ENABLED, enabled).apply()
     }
 
-    /**
-     * Whether signatures are granted without a fingerprint.
-     *
-     * Defaults to true and exists only because the biometric prompt cannot be
-     * tapped when nobody is holding the phone. Turning it off restores the R2
-     * gate; see the settings screen, which says so plainly.
-     */
-    fun setAutoApprove(enabled: Boolean) {
-        _autoApprove.value = enabled
-        prefs.edit().putBoolean(KEY_AUTO_APPROVE, enabled).apply()
-    }
-
     companion object {
         private const val PREFS = "grunt.settings"
         private const val KEY_DEVICES = "devices"
         private const val KEY_THEME = "theme"
         private const val KEY_CACHE_MINUTES = "cacheMinutes"
         private const val KEY_SERVER_ENABLED = "serverEnabled"
-        private const val KEY_AUTO_APPROVE = "autoApprove"
+        private const val KEY_APPROVAL_MODE = "approvalMode"
     }
 }

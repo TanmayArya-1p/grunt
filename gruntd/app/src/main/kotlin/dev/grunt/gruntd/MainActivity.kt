@@ -1,6 +1,7 @@
 package dev.grunt.gruntd
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -107,6 +108,20 @@ class MainActivity : FragmentActivity() {
                         AuthenticatorService.stop(this)
                         if (!settings.serverEnabled.value) return@GruntApp
                         AuthenticatorService.start(this)
+                    },
+                    onEnrolBiometrics = {
+                        // Sends the user to the system fingerprint enrolment.
+                        // There is no in-app API for this: enrolling a finger is
+                        // a platform action, and pretending otherwise would mean
+                        // building something that cannot work.
+                        startActivity(
+                            Intent(android.provider.Settings.ACTION_BIOMETRIC_ENROLL).apply {
+                                putExtra(
+                                    android.provider.Settings.EXTRA_BIOMETRIC_AUTHENTICATORS_ALLOWED,
+                                    androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG,
+                                )
+                            },
+                        )
                     },
                 )
             }

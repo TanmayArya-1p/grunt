@@ -146,7 +146,9 @@ fn main() {
         }
     }
     labels.sort();
-    assert_eq!(labels, vec![-3, -2, 1, 3], "unexpected COSE labels");
+    // 1=kty, 3=alg, -1=crv, -2=x, -3=y. All five are required for an ES256
+    // COSE_Key; an earlier assertion here omitted crv, which was itself a bug.
+    assert_eq!(labels, vec![-3, -2, -1, 1, 3], "unexpected COSE labels");
     assert_eq!(x.len(), 32, "x must be 32 bytes");
     assert_eq!(y.len(), 32, "y must be 32 bytes");
     println!("  COSE labels: correct (1, 3, -1, -2, -3)");

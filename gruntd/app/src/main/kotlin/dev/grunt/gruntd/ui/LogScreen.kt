@@ -50,7 +50,7 @@ fun LogScreen(
                     Text(
                         "Clear",
                         color = t.accent,
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
                             .clickable { onClear() }
@@ -71,14 +71,14 @@ fun LogScreen(
                 ) {
                     Text(
                         formatTime(entry.at),
-                        color = t.muted,
-                        fontSize = 15.sp,
+                        color = t.inkSoft,
+                        fontSize = 16.sp,
                         modifier = Modifier.width(64.dp),
                     )
                     Text(
                         entry.rpId,
                         color = t.ink,
-                        fontSize = 15.sp,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f),
                     )

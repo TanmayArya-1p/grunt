@@ -40,12 +40,11 @@ import androidx.compose.ui.unit.sp
 import dev.grunt.gruntd.data.Device
 
 /**
- * The laptops this phone serves, and what it is listening on.
+ * The laptops this phone serves.
  *
- * The phone is the **server**: the laptop dials it. So this screen leads with
- * the address the laptop needs, and the per-device log records connections that
- * actually arrived rather than the phone dialling out, which would prove
- * nothing since nothing on the laptop listens.
+ * Deliberately just the list. The listener address, inbound counts and per-device
+ * history live on each device's log screen, because that is where they are
+ * wanted and repeating them here made the list harder to scan.
  */
 @Composable
 fun DevicesScreen(
@@ -70,43 +69,6 @@ fun DevicesScreen(
             .padding(t.s4)
             .imePadding(),
     ) {
-        // -------------------------------------------------------------- listener
-        SectionHeader(
-            "Listening",
-            trailing = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    StatusDot(serverRunning)
-                }
-            },
-        )
-        VSpace(3)
-
-        Panel {
-            Column {
-                LabeledRow(
-                    "Address",
-                    listenerAddress?.let { "$it:$listenerPort" } ?: "no tailnet address",
-                    valueColor = if (listenerAddress != null) t.accent else t.warn,
-                    selectable = true,
-                )
-                LabeledRow("Inbound calls", inboundCount.toString())
-                LabeledRow(
-                    "Last from laptop",
-                    lastInboundAt?.let { relativeAge(it) } ?: "never",
-                    valueColor = if (lastInboundAt != null) t.ok else t.muted,
-                )
-                VSpace(2)
-                Caption(
-                    "Run grunt on the laptop with this address set as " +
-                        "GRUNT_PHONE_ENDPOINT. It dials the phone, so nothing needs " +
-                        "to listen on the laptop.",
-                )
-            }
-        }
-
-        VSpace(4)
-
-        // -------------------------------------------------------------- devices
         SectionHeader(
             "Devices",
             trailing = {
@@ -118,7 +80,7 @@ fun DevicesScreen(
                         .clip(RoundedCornerShape(6.dp))
                         .clickable { showAdd = true }
                         .padding(6.dp)
-                        .size(20.dp),
+                        .size(22.dp),
                 )
             },
         )
@@ -165,7 +127,7 @@ fun DevicesScreen(
                     "This only forgets the address. Passkeys stored on this phone " +
                         "are not deleted.",
                     color = t.inkSoft,
-                    fontSize = 15.sp,
+                    fontSize = 16.sp,
                 )
             },
             confirmButton = {
@@ -212,19 +174,19 @@ private fun DeviceCard(
                     Text(
                         device.name,
                         color = t.ink,
-                        fontSize = 16.sp,
+                        fontSize = 17.sp,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
                     )
                     Text(
                         "${device.host}:${device.port}",
-                        color = t.muted,
-                        fontSize = 13.sp,
+                        color = t.inkSoft,
+                        fontSize = 15.sp,
                     )
                 }
                 Icon(
                     Icons.Filled.DeleteOutline,
                     contentDescription = "Remove",
-                    tint = t.muted,
+                    tint = t.inkSoft,
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
                         .clickable { onDelete() }
@@ -233,13 +195,10 @@ private fun DeviceCard(
                 )
             }
 
-            VSpace(2)
-            Rule()
             VSpace(1)
+            Rule()
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                LabeledRow("Endpoint", device.endpoint, modifier = Modifier.weight(1f))
-            }
+            WideRow("Endpoint", device.endpoint, last = true)
 
             VSpace(2)
             Row(horizontalArrangement = Arrangement.spacedBy(t.s2)) {
@@ -251,32 +210,6 @@ private fun DeviceCard(
                 )
             }
         }
-    }
-}
-
-/**
- * The listener indicator.
- *
- * A dot and a word; the address is in the panel above, so the header only needs
- * to say whether anything is bound.
- */
-@Composable
-private fun StatusDot(running: Boolean) {
-    val t = LocalGruntTokens.current
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier
-                .size(8.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(if (running) t.ok else t.muted),
-        )
-        Spacer(Modifier.width(t.s2))
-        Text(
-            if (running) "Listening" else "Stopped",
-            color = if (running) t.ok else t.muted,
-            fontSize = 13.sp,
-            fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-        )
     }
 }
 
@@ -321,7 +254,7 @@ private fun AddDeviceDialog(
                     "The laptop's tailnet address. Run `tailscale ip -4` on it if " +
                         "you do not know it.",
                     color = t.muted,
-                    fontSize = 13.sp,
+                    fontSize = 14.sp,
                     lineHeight = 18.sp,
                 )
                 VSpace(3)
