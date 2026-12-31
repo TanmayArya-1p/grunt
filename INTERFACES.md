@@ -427,6 +427,37 @@ Until this is settled, `StrongBoxKeys.kt` must **not** hardcode
 `setIsStrongBoxBacked(true)`, or the app will simply fail on the one phone it
 is being built for.
 
+## The CTAPHID INIT caps byte — pinned 2027-01-01
+
+One bit in one response decides which protocol every client uses.
+
+```
+CTAPHID INIT response, 17 payload bytes:
+  [0..8]   nonce, echoed
+  [8..12]  the allocated channel id
+  [12]     protocol version (2)
+  [13..16] device version
+  [16]     capabilities  <-- bit 0x04 selects CTAP2
+```
+
+`libfido2` reads this response into a `fido_ctap_info_t`, and
+`fido_dev_is_fido2()` is `attr.flags & FIDO_CAP_CBOR` where `FIDO_CAP_CBOR` is
+`0x04` (`src/fido/param.h:101`). **If that bit is clear, libfido2 uses CTAP1/U2F
+instead**, which grunt does not implement.
+
+That matters for `sudo`: `pam_u2f` is a thin wrapper over libfido2, so it
+inherits the choice. With the bit set it uses CTAP2, which works. With the bit
+clear it falls back to U2F and fails.
+
+**The byte is produced inside `soft-fido2-transport`, not by us.** So it is
+pinned by `grunt/tests/ctaphid_contract.rs`, which drives the real handler and
+asserts CBOR is advertised. That test was mutation-checked: flipping the byte in
+the crate makes it fail with an explanation. A crate upgrade that changes the
+byte will fail the build rather than breaking `sudo` silently.
+
+Do not "simplify" that test away. It is the only thing standing between a
+working `sudo` and a failure that blames the hardware.
+
 ## Device identity — DECIDED, and it is a conflict we must hold the line on
 
 `grunt` presents vendor `0x1209` (pid.codes, the open-source VID range) and
