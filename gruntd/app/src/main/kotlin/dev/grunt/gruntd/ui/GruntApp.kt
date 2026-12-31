@@ -42,6 +42,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -268,13 +269,15 @@ private fun Header(status: String) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // The mascot, to the left of the wordmark, in its own colours.
             //
-            // Deliberately not tinted: the artwork is a multi-tone illustration,
-            // and an accent tint flattens it into a single-colour silhouette
-            // that loses the crest, the brow and the armour detail. A tinted
-            // mark only works for a monochrome outline.
+            // `tint = Color.Unspecified` is required, not cosmetic: Material's
+            // Icon applies a default tint from the theme when none is given,
+            // which recolours the artwork's black outline to the accent and
+            // turns the whole figure blue. Unspecified means "draw the drawable
+            // as authored".
             Icon(
                 painter = painterResource(R.drawable.ic_mascot_mark),
                 contentDescription = null,
+                tint = Color.Unspecified,
                 modifier = Modifier.size(40.dp),
             )
             Spacer(Modifier.width(t.s2))
