@@ -76,6 +76,8 @@ signs only if you approve.
 
 The design notes, if you want them, are in
 [`ARCHITECTURE.md`](ARCHITECTURE.md) and [`docs/design/`](docs/design/).
+Open work is in [`ROADMAP.md`](ROADMAP.md), and what to do when something breaks
+is in [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md).
 
 ## What it looks like
 

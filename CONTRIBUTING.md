@@ -5,7 +5,9 @@ correctness is higher than usual and the bar for features is higher still.
 
 ## Before you start
 
-For anything larger than a fix, open an issue first. The project has a strong
+For anything larger than a fix, open an issue first. [`ROADMAP.md`](ROADMAP.md)
+lists the open work, so it is worth checking whether something is already
+planned before starting. The project has a strong
 bias against feature growth: every capability is something that has to be
 reasoned about at a `sudo` prompt, and unused surface area is a liability in an
 authenticator.
