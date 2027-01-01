@@ -41,6 +41,23 @@ Other people's inboxes, feeds and queues are not a scratchpad. This covers
 messages, emails, posted comments, and anything that notifies a human who did
 not ask to hear from us.
 
+## Read the contributing guide of any repo you touch
+
+Before preparing or filing an MR/PR on any repository, read that repository's
+own contributing guide first: `CONTRIBUTING.md`, or whatever it is called, plus
+any MR/PR template. Read it from the repo, not from the organisation's website.
+
+If the repo is cloned, the file is already on disk. Read it before anything
+else.
+
+Learned the hard way: an F-Droid submission was prepared after reading
+`f-droid.org`'s inclusion policy, build metadata reference and anti-features
+list, without ever opening `fdroiddata`'s `CONTRIBUTING.md` — despite cloning
+that repository twice. Its first section tells first-time contributors to open
+an RFP issue before a merge request, and it says CI runs on the fork rather than
+upstream. Both were missed, and the research looked thorough while being about
+the wrong document.
+
 ## Verifying changes
 
 Run the cheap check first. `gruntd/verify-kotlin.sh` compiles and runs the
