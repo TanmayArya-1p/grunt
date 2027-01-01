@@ -4,10 +4,10 @@ passkeys stay on the phone, in its secure hardware, and never leave it.
 </p>
 
 <p>
-Your laptop gets a virtual FIDO2 device. Sites, SSH and <tt>sudo</tt> see an
-ordinary security key. The private keys are on the phone, in the Android
-Keystore, backed by the phone's TEE. A signature happens on the phone, after
-you approve it, and the key material is never copied off the device.
+Your laptop gets a virtual FIDO2 device. Websites and SSH see an ordinary
+security key. The private keys are on the phone, in the Android Keystore,
+backed by the phone's TEE. A signature happens on the phone, after you approve
+it, and the key material is never copied off the device.
 </p>
 
 <p>
@@ -23,7 +23,7 @@ to this app over a network you control.
 Keystore.</li>
 <li>Shows you every request before it is signed: which site, and whether the
 key is hardware-bound.</li>
-<li>Works for websites (WebAuthn), for SSH keys, and for <tt>sudo</tt>.</li>
+<li>Works for websites (WebAuthn) and for SSH keys.</li>
 <li>Approves by fingerprint, by shaking the phone, or automatically. Your
 choice, in Settings.</li>
 </ul>
@@ -65,8 +65,11 @@ the wire by that layer rather than by grunt. Mutual TLS is planned.</li>
 biometric authorisation, so a key that required one could never be used in that
 mode. Fingerprint mode is the strong one, and the app says so where it
 matters.</li>
-<li>Your phone's battery is now part of your login path. Approval falls back to
-your password for <tt>sudo</tt>, and the fallbacks are documented.</li>
+<li>Your phone's battery is now part of your login path, though browsers and
+SSH both fall back to whatever you used before.</li>
+<li>No <tt>sudo</tt> integration. It was built and then removed on its merits:
+root access should not depend on a second device with a battery. Details in the
+repository.</li>
 </ul>
 
 <p>

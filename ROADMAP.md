@@ -5,10 +5,6 @@ project and the list is mostly so that decisions do not have to be re-derived.
 
 ## Before releasing
 
-**Test the `sudo` path for real.** The script and the code are done and covered,
-but `libpam-u2f` has never been installed on the development machine, so no one
-has actually run `sudo` through the phone. Reviewed is not proven.
-
 **Decide on reproducible builds, before the first release.** F-Droid does not
 require them, but switching later is not really possible: Android will not update
 an app signed with a different key, so every existing user has to uninstall and
@@ -51,9 +47,10 @@ arguably correct but is not stated anywhere in the UI.
 
 ## Known gaps
 
-These are documented in the README's status section and are deliberate rather
-than pending:
+These are deliberate rather than pending:
 
+- No `sudo` integration. Built, then removed. See
+  [`docs/design/PAM-CONSIDERED.md`](docs/design/PAM-CONSIDERED.md).
 - No mTLS. The transport is plaintext inside the tailnet.
 - No vendor attestation. The AAGUID is all-zero.
 - No StrongBox on most devices, including the development one. Keys are

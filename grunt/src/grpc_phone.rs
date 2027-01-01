@@ -41,10 +41,14 @@ pub const TRANSACTION_TIMEOUT: Duration = Duration::from_secs(30);
 /// shorter than the transaction budget. A tailnet that is up answers in
 /// milliseconds; a phone that is off, or off the tailnet, sends nothing at all.
 ///
-/// One second, not five. The reason is `sudo`: `pam_u2f` sits behind this, and
-/// every second spent waiting for a phone that is not there is a second the
-/// user spends staring at a prompt that will not succeed. PAM is configured to
-/// fall through to the password, and it can only do that once we give up.
+/// One second, not five. A phone that is off, or off the tailnet, should be
+/// reported as missing rather than sat waiting for. The caller is a login
+/// prompt, and every second of "no answer yet" is a second the user spends
+/// staring at something that will not succeed.
+///
+/// The distinction from [`TRANSACTION_TIMEOUT`] is what makes this possible:
+/// "no phone" and "phone is thinking" are different conditions and deserve
+/// different patience.
 ///
 /// The cost of being wrong: a genuinely slow tailnet connection (a relay through
 /// another continent) could exceed this and report unreachable when it would
@@ -151,8 +155,8 @@ impl GrpcPhone {
     ///
     /// Used by the relay to distinguish "no phone" from "phone is thinking"
     /// before it commits to a transaction. A connect failure is reported in
-    /// [`CONNECT_TIMEOUT`], not the transaction budget, which is what lets PAM
-    /// fall through to a password in about a second rather than thirty.
+    /// [`CONNECT_TIMEOUT`], not the transaction budget, so a caller learns in
+    /// about a second rather than thirty.
     pub fn reachable(&self) -> Result<(), PhoneError> {
         let channel = self.channel.clone();
         self.runtime.block_on(async move {
@@ -445,20 +449,19 @@ mod tests {
         }
     }
 
-    // ------------------------------------------------- fast failure for PAM
+    // ------------------------------------------------- fast failure
     //
-    // `pam_u2f` sits behind this. At a `sudo` prompt, every second spent
-    // waiting for a phone that is not there is a second the user spends
-    // staring at a prompt that will not succeed. PAM is configured to fall
-    // through to the password, and it can only do that once we give up.
+    // A caller waiting on a login should learn quickly that the phone is not
+    // there. Every second spent waiting for a device that will not answer is a
+    // second the user spends staring at a prompt that cannot succeed.
 
     #[test]
-    fn the_connect_timeout_is_short_enough_for_a_sudo_prompt() {
-        // Five seconds at a sudo prompt is a hung terminal. One second is a
-        // visible pause and then a password prompt.
+    fn the_connect_timeout_is_short_enough_for_a_login_prompt() {
+        // Five seconds is a hung terminal. One second is a visible pause,
+        // and then the caller can fall back to whatever it does instead.
         assert!(
             CONNECT_TIMEOUT <= Duration::from_secs(2),
-            "the connect budget must stay short enough for PAM to fall through; \
+            "the connect budget must stay short enough to fall through; \
              it is {CONNECT_TIMEOUT:?}"
         );
     }

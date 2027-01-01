@@ -1,7 +1,7 @@
 //! grunt: the laptop side of the passkey authenticator.
 //!
 //! Presents a virtual FIDO2 USB HID device via `/dev/uhid` so that
-//! `libfido2`, OpenSSH, PAM and the browsers see an ordinary security key.
+//! `libfido2`, OpenSSH and the browsers see an ordinary security key.
 //! It speaks CTAPHID framing and nothing else: the CTAP2 CBOR is forwarded to
 //! `gruntd` on the phone, which holds the keys and the approval UI.
 //!

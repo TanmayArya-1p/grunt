@@ -65,7 +65,7 @@ because the phone is the only component with a secure element and a screen.
 
 ## Why this is clean
 
-- **The HID layer is the seam.** Everything above `grunt` (OpenSSH, PAM,
+- **The HID layer is the seam.** Everything above `grunt` (OpenSSH,
   Chromium) sees a normal USB security key and needs no changes. Everything
   below is your code.
 - **Policy lives in one place.** Only the phone decides whether to sign. The

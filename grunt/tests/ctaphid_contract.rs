@@ -1,4 +1,4 @@
-//! The CTAPHID contract `libfido2` and `pam_u2f` depend on.
+//! The CTAPHID contract every `libfido2` client depends on.
 //!
 //! These tests exist because one bit in one response decides which protocol
 //! every client uses, and getting it wrong fails in a way that looks like
@@ -37,8 +37,9 @@ impl CommandHandler for NullHandler {
 /// The CTAPHID capability bit that selects CTAP2.
 ///
 /// `FIDO_CAP_CBOR` in libfido2's `src/fido/param.h`. This is the single bit
-/// that decides whether `pam_u2f`, OpenSSH and the browsers use CTAP2 with us
-/// or fall back to a U2F implementation we do not have.
+/// that decides whether OpenSSH, the browsers and everything else built on
+/// libfido2 use CTAP2 with us, or fall back to a U2F implementation we do not
+/// have.
 const FIDO_CAP_CBOR: u8 = 0x04;
 
 /// Build a CTAPHID INIT request: CID, cmd 0x86, length 8, then an 8-byte nonce.
@@ -81,7 +82,7 @@ fn init_response_advertises_cbor() {
         FIDO_CAP_CBOR,
         "the CTAPHID INIT response does not advertise CBOR (caps = {caps:#04x}). \
          libfido2 will fall back to CTAP1/U2F, which grunt does not implement, so \
-         pam_u2f and ssh will fail as though the key were broken. See this file's \
+         every client will fail as though the key were broken. See this file's \
          module docs for the libfido2 code path."
     );
 }

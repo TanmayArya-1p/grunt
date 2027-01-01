@@ -1,5 +1,14 @@
 # Using a FIDO2/U2F key for `sudo` on Ubuntu
 
+> **Superseded.** This research concluded that `pam_u2f` is technically the
+> right vehicle, and it is. The idea was then rejected anyway, for reasons that
+> are not technical: see
+> [`../design/PAM-CONSIDERED.md`](../design/PAM-CONSIDERED.md).
+>
+> Kept because the protocol findings below remain correct and useful, and
+> because "we checked, and it would have worked" is worth recording next to
+> "we decided not to".
+
 Research for `grunt`. Sources: the [`Yubico/libfido2`](https://github.com/Yubico/libfido2)
 and [`Yubico/pam-u2f`](https://github.com/Yubico/pam-u2f) trees, at the versions
 this machine runs or would install (`libfido2-1 1.16.0-2build1`; pam-u2f

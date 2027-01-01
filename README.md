@@ -20,9 +20,8 @@ put.
 ---
 
 grunt turns your phone into a security key for your laptop. Log into websites
-without a password, use SSH keys that cannot be copied off the disk, and approve
-`sudo` with your fingerprint instead of typing a password. The phone shows you
-what is being asked before it signs anything.
+without a password, and use SSH keys that cannot be copied off the disk. The
+phone shows you what is being asked before it signs anything.
 
 ## Contents
 
@@ -54,8 +53,8 @@ The two standards this rests on, in plain terms:
 - **CTAP2** is the language a security key speaks back to the browser. The phone
   implements it. Your laptop translates for it.
 
-Your laptop sees an ordinary FIDO2 security key. Chrome, Firefox, `ssh` and
-`sudo` work without patching anything.
+Your laptop sees an ordinary FIDO2 security key. Chrome, Firefox and `ssh`
+work without patching anything.
 
 A passkey is only as good as the thing holding its private key. If that is a
 file, it can be copied, and the copy is indistinguishable from the original.
@@ -71,8 +70,6 @@ phone in your pocket:
   ordinary security key.
 - **Use SSH keys** that live in hardware, so `~/.ssh/id_ed25519_sk` cannot be
   copied off the machine.
-- **Run `sudo`** with a phone approval instead of a password, keeping the
-  password as a fallback.
 - **Carry one device** rather than a key that lives in a drawer and is missing
   when you need it.
 
@@ -82,8 +79,8 @@ Two pieces, and you only have to think about one of them.
 
 **On the laptop:** a small background program (a daemon, called `grunt`) that
 pretends to be a USB security key. It creates a virtual USB device through the
-Linux kernel's `uhid` interface, so your browsers, `ssh` and `sudo` talk to it
-the normal way. It holds no keys and makes no decisions.
+Linux kernel's `uhid` interface, so your browsers and `ssh` talk to it the
+normal way. It holds no keys and makes no decisions.
 
 **On the phone:** the app, which holds the actual keys inside the phone's secure
 hardware and asks you to approve each request.
@@ -282,54 +279,34 @@ fido2-token -L           # lists it, if the above passed
 
 | Flag | Effect |
 | --- | --- |
-| *(none)* | Asks whether to configure `sudo`, if the required PAM module is installed |
-| `--sudo` | Configure `sudo` as well, without asking |
-| `--no-sudo` | Only the virtual device. Browsers and ssh, no `sudo` |
 | `--systemd` | Run the daemon as a user service that starts at login |
 | `-y` | Take the defaults; do not prompt |
-| `--uninstall` | Remove the daemon, the udev rule and the `sudo` line |
+| `--uninstall` | Remove the daemon and the udev rule |
 
 Re-running upgrades in place. It reuses the checkout and keeps your endpoint, so
 it is safe to run again after a `git pull`.
 
-### 4. `sudo` (optional)
+### 4. Check it works
 
-Install `libpam-u2f` first. This is the login module that lets the machine ask
-for a security-key tap at the `sudo` prompt:
-
-```sh
-sudo apt install libpam-u2f     # Debian, Ubuntu
-sudo dnf install pam-u2f        # Fedora
-```
-
-Then:
+With the daemon running:
 
 ```sh
-bash install.sh --sudo
+./probe-discovery.sh
 ```
 
-**Read [`docs/PAM-SUDO.md`](docs/PAM-SUDO.md) before you do this.** The script
-keeps your password as a fallback, never writes the option that bypasses the
-security key entirely, and refuses to run without a root shell already open, so a
-mistake is recoverable rather than a lockout. It is still a change to
-`/etc/pam.d/sudo`, and that file can lock you out of `sudo`, `su` **and login at
-once**.
+It asks libfido2 whether it can see the device, and checks that it answers the
+protocol handshake. If that passes, your browser and `ssh` will find it.
 
-Test it in a **new terminal**, with a root shell open in another:
+Then log in somewhere. [webauthn.io](https://webauthn.io/) is the standard place
+to try a new security key: it registers one and signs you in with it, and it
+tells you clearly when the key is the reason something failed.
 
-```sh
-sudo -k; sudo true
-```
+## Using it
 
-Expected: a prompt on your phone. Approve it and `sudo` proceeds. If the phone is
-unreachable, you get the password prompt after about a second.
+### In a browser
 
-To undo it at any point:
-
-```sh
-sudo sed -i '/pam_u2f/d' /etc/pam.d/sudo
-```
-
+Nothing to configure. Chrome and Firefox both see the virtual device as a normal
+security key and use it for passkeys automatically.
 ## Using it
 
 ### In a browser
@@ -351,35 +328,25 @@ ssh -i ~/.ssh/id_ed25519_sk you@host
 
 ### With `sudo`
 
-Setup is covered above; the short version is `bash install.sh --sudo`. Once it is
-done, `sudo` accepts a phone approval **or** your password.
+**Not supported, and deliberately so.**
 
-The password never goes away. The phone approval is configured to be optional, so
-any failure falls through to the normal password check: a phone that is flat,
-asleep, or off the tailnet costs you one attempt and then you type your password.
+An earlier version could wire grunt into `sudo` through PAM, and it was removed
+after working through the threat model. The short version:
 
-Two things this deliberately does not do:
+- `sudo` protects a machine you are already sitting at. If the laptop is
+  compromised, so is the `sudo` prompt.
+- Every other use of grunt fails safe to a password. `sudo` failing blocks you
+  from administering your own machine, and the failure modes are the ones you
+  cannot control: a flat battery, a phone in another room, a tailnet hiccup.
+- PAM runs the key check first, so you cannot choose to type your password
+  instead. A phone that is reachable and ignored costs a wait before you get a
+  prompt.
 
-- **It never enables the bypass option.** That option makes authentication
-  *succeed* when the user is missing from the config, including when the config
-  is malformed. It is a bypass, not a fallback, and carries
-  [CVE-2020-24612](https://www.redhat.com/security/cve/cve-2020-24612).
-- **It never makes the phone mandatory.** A phone is a network device with a
-  battery, not a key in a drawer. If approvals were required rather than
-  optional, anyone who blackholes the traffic would deny you `sudo` on your own
-  machine, and a flat battery would lock you out.
+Full reasoning, and the mechanism if you disagree and want it anyway, is in
+[`docs/design/PAM-CONSIDERED.md`](docs/design/PAM-CONSIDERED.md).
 
-An unreachable phone is detected in about a second rather than waiting out the
-full 30-second transaction budget, which is what makes the fall-through actually
-work. See [`docs/PAM-SUDO.md`](docs/PAM-SUDO.md) for the lockout rules and
-recovery, and [`docs/U2F-ARCHITECTURE.md`](docs/U2F-ARCHITECTURE.md) for why an
-older protocol version needed no separate code path.
-
-If in doubt whether the system libraries can see the device at all:
-
-```sh
-./probe-discovery.sh
-```
+What this means for the rest of the project: **SSH and WebAuthn are unaffected.**
+SSH is a pure key path through libfido2 and never involved PAM.
 
 ### Buying yourself an approval window
 
@@ -414,11 +381,6 @@ Use **Fingerprint** unless you have a reason not to.
 
 Beyond the comparison above, a few things are worth stating plainly rather than
 leaving for you to discover.
-
-**The `sudo` path is written but has never been run.** The script is tested and
-shellcheck-clean, and the code path is covered, but `libpam-u2f` is not installed
-on the development machine, so nobody has actually run `sudo` through the phone.
-Treat the `--sudo` path as reviewed, not proven.
 
 **The connection is not certificate-pinned yet.** mTLS (mutual TLS, where both
 ends verify each other's certificate) is planned but not implemented. Traffic

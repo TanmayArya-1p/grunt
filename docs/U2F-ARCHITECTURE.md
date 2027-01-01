@@ -1,6 +1,7 @@
-# Architecture: U2F support and sudo authentication
+# Architecture: U2F support
 
-Status: **built, except the PAM configuration**, see "What was built" below.
+Status: **built.** `sudo` via PAM was built too, then removed on its merits; see
+[`design/PAM-CONSIDERED.md`](design/PAM-CONSIDERED.md).
 
 ## What was built
 
@@ -10,23 +11,24 @@ Status: **built, except the PAM configuration**, see "What was built" below.
 | Protocol tagged on the wire | Done, `Protocol` enum in `proto/grunt.proto`, `Frame.protocol` |
 | CTAP1 refused with `0x6D00` | Done, `AuthenticatorDispatcher` on the phone |
 | Fast failure for an unreachable phone | Done, 1 s connect budget, `GrpcPhone::reachable()` |
-| Honest approval screen for `pam://` | Done, `RelyingParty` classifies the identifier |
-| PAM setup script | Written, `install.sh --sudo`, shellcheck clean |
-| PAM configuration applied | **Not applied.** `libpam-u2f` is not installed here |
+| Honest approval screen for a local login | Done, `RelyingParty` classifies the identifier |
+| PAM wiring for `sudo` | **Removed.** Reasoning in `design/PAM-CONSIDERED.md` |
 
-Decisions taken on the two open questions, since they were blocking:
+The fast-failure work was motivated by `sudo`, and outlives it: a caller waiting
+on a login should still learn quickly that the phone is not there. The `RelyingParty`
+classifier was built for `pam://` identifiers and is now unused in practice, but
+kept because it is correct and a future local-login integration would need it.
 
-- **Per-host appId: pinned to `pam://grunt`.** The default makes credentials
-  per-host, so renaming the laptop silently invalidates them at a `sudo` prompt.
-  The tradeoff table is in `docs/PAM-SUDO.md`. `GRUNT_PAM_APPID=hostname`
-  restores the default.
-- **Unreachable timeout: 1 second.** PAM falls through to a password in about a
-  second, which is a visible pause rather than a hung terminal. Tests pin it as
+The one decision worth keeping from the `sudo` work:
+
+- **Unreachable timeout: 1 second.** A caller falls back in about a second,
+  which is a visible pause rather than a hung terminal. Tests pin it as
   short enough to fall through and an order of magnitude below the transaction
   budget.
 
-The PAM side is documented in `docs/PAM-SUDO.md`, including the lockout rules
-and how to recover.
+The PAM side was built and then removed on its merits. The reasoning, and the
+lockout rules if you want it anyway, are in
+[`design/PAM-CONSIDERED.md`](design/PAM-CONSIDERED.md).
 
 ## The headline: no CTAP1 code is needed
 

@@ -45,9 +45,9 @@ impl<P: Phone> CommandHandler for PhoneHandler<P> {
         // The CTAPHID command byte names the framing of the payload, and the
         // two are not interchangeable:
         //
-        //   Cbor (0x10)  CTAP2, CBOR-encoded. What libfido2, Chrome, ssh and
-        //                pam_u2f use, because our device advertises
-        //                FIDO_CAP_CBOR in its INIT response.
+        //   Cbor (0x10)  CTAP2, CBOR-encoded. What libfido2, Chrome and ssh
+        //                use, because our device advertises FIDO_CAP_CBOR in
+        //                its INIT response.
         //   Msg  (0x03)  A raw CTAP1/U2F APDU. Nothing we ship implements this.
         //
         // grunt treats both as opaque and forwards them, but it now says which

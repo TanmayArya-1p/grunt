@@ -1,18 +1,21 @@
 #!/bin/bash
 set -euo pipefail
-# script here: install the grunt daemon on a Linux laptop, for browsers, ssh and sudo
+# script here: install the grunt daemon on a Linux laptop
 #
 # One-liner:
 #   curl -fsSL https://raw.githubusercontent.com/TanmayArya-1p/grunt/main/install.sh | bash
 #
 # Idempotent. Re-running upgrades in place and reloads the service.
 #
-# Two things it sets up in one pass, because they share a phone, a tailnet and a
-# daemon, and installing them separately means discovering the second half is
-# missing at a sudo prompt:
+# It installs the virtual FIDO2 device, which serves browsers, ssh, and anything
+# else that speaks CTAP2 through libfido2.
 #
-#   * the virtual FIDO2 device (browsers, ssh, anything using libfido2)
-#   * pam_u2f, so `sudo` accepts the phone, with the password kept as fallback
+# It deliberately does NOT touch PAM. An earlier version offered to wire up
+# pam_u2f so `sudo` would accept the phone; that was removed after working
+# through the threat model. See docs/design/PAM-CONSIDERED.md for the reasoning.
+# The short version: sudo protects a machine you are already sitting at, root
+# access is a bad thing to make depend on a second device with a battery, and
+# every other use of grunt fails safe to a password while this one blocks.
 
 # ------------------------------------------------------------------ config
 REPO="${GRUNT_REPO:-TanmayArya-1p/grunt}"
@@ -22,29 +25,24 @@ BIN_DIR="$PREFIX/bin"
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/grunt"
 LOG_FILE="$STATE_DIR/install.log"
 SYSTEMD_UNIT_DIR="$HOME/.config/systemd/user"
-PAM_AUTHFILE="/etc/grunt/u2f_mappings"
-PAM_SUDO="/etc/pam.d/sudo"
 
 # Flags.
 WANT_SYSTEMD=false
-WANT_PAM=ask
 ASSUME_YES=false
 UNINSTALL=false
 
 usage() {
   cat <<'USAGE'
-install.sh - install the grunt daemon, for browsers, ssh and sudo
+install.sh - install the grunt daemon
 
 Usage:
   curl -fsSL .../install.sh | bash
   ./install.sh [options]
 
 Options:
-  --sudo      also configure pam_u2f so `sudo` accepts the phone
-  --no-sudo   skip that, and configure only the virtual device
   --systemd   install a systemd user unit and start it
   -y, --yes   do not prompt; take the defaults
-  --uninstall remove the daemon, the udev rule and the sudo configuration
+  --uninstall remove the daemon and the udev rule
   -h, --help  this text
 
 Environment:
@@ -52,14 +50,11 @@ Environment:
   GRUNT_PREFIX          where to install the binary (default ~/.local)
   GRUNT_SRC             build from a local checkout instead of cloning
   GRUNT_BRANCH          git branch to build (default main)
-  GRUNT_PAM_APPID       'pinned' (default) or 'hostname'; see docs/PAM-SUDO.md
 USAGE
 }
 
 for arg in "$@"; do
   case "$arg" in
-    --sudo)     WANT_PAM=yes ;;
-    --no-sudo)  WANT_PAM=no ;;
     --systemd)  WANT_SYSTEMD=true ;;
     -y|--yes)   ASSUME_YES=true ;;
     --uninstall) UNINSTALL=true ;;
@@ -202,19 +197,16 @@ if [[ "$UNINSTALL" == true ]]; then
     ok "removed the udev rule"
   fi
 
-  # The PAM line is removed but the authfile is deliberately kept: it is a
-  # registration, and re-registering the phone costs a physical touch. Reinstall
-  # picks it up again with no ceremony.
-  if [[ -f "$PAM_SUDO" ]] && grep -q 'pam_u2f\.so' "$PAM_SUDO"; then
-    if [[ -n "$SUDO" ]] && confirm "remove the pam_u2f line from $PAM_SUDO?" n; then
-      as_root cp -a "$PAM_SUDO" "${PAM_SUDO}.grunt-removed-$(date +%Y%m%d-%H%M%S)"
-      as_root sed -i '/pam_u2f\.so/d' "$PAM_SUDO"
-      ok "removed; sudo is back to the password alone"
-    fi
-  fi
-
-  info "kept your phone registration at $PAM_AUTHFILE"
   info "kept $STATE_DIR (logs and config); delete it by hand to forget the endpoint"
+
+  # An earlier version wired up pam_u2f here. If it is still present on this
+  # machine, say so rather than silently leaving it: a stale PAM line is the one
+  # thing this script could remove that would actually matter.
+  if [[ -f /etc/pam.d/sudo ]] && grep -q 'pam_u2f\.so' /etc/pam.d/sudo; then
+    warn "this machine still has a pam_u2f line in /etc/pam.d/sudo"
+    info "grunt no longer manages it. To remove:"
+    info "  sudo sed -i '/pam_u2f/d' /etc/pam.d/sudo"
+  fi
   printf '\n%sRemoved.%s\n\n' "$GREEN" "$R"
   exit 0
 fi
@@ -242,9 +234,9 @@ fi
 
 if [[ $EUID -ne 0 ]]; then
   if [[ -n "$SUDO" ]]; then
-    info "will use sudo for udev, the module, and the PAM configuration"
+    info "will use sudo for the udev rule and the kernel module"
   else
-    warn "no sudo: /dev/uhid and sudo support will need setting up by hand"
+    warn "no sudo: /dev/uhid access will need setting up by hand"
   fi
 fi
 
@@ -406,139 +398,6 @@ UNIT
   info "logs:    journalctl --user -u grunt -f"
 fi
 
-# --------------------------------------------------------------------- sudo
-#
-# Only reached when asked. The rules below are the reason this section is long:
-# a mistake in PAM locks you out of sudo, su and login at once, and the failures
-# are not obvious until the next time you need root.
-
-setup_sudo() {
-  step "Configuring sudo"
-
-  # NOTE on `set -e`: this function is only ever called as `setup_sudo || warn`,
-  # which disables `set -e` for its whole body. So a failing `sudo` here returns
-  # non-zero and reports, rather than aborting the install. That is intended, but
-  # it means failures inside must be checked explicitly, there is no automatic
-  # trap door.
-
-  if ! command -v pamu2fcfg >/dev/null 2>&1; then
-    warn "libpam-u2f is not installed"
-    info "install it, then re-run with --sudo:"
-    info "  sudo apt install libpam-u2f     # Debian/Ubuntu"
-    info "  sudo dnf install pam-u2f        # Fedora"
-    return 1
-  fi
-  ok "pamu2fcfg found"
-
-  if [[ -z "$SUDO" ]]; then
-    warn "cannot write /etc/pam.d/sudo without root; re-run with sudo"
-    return 1
-  fi
-
-  # A root shell already open is unaffected by a PAM misconfiguration, because
-  # it never authenticates again. That is the escape hatch, and it is worth
-  # making the user consciously have one.
-  root_sessions=$(who | awk '$1 == "root" { n++ } END { print n + 0 }')
-  if [[ "$root_sessions" -eq 0 ]]; then
-    warn "no root shell is currently open"
-    info "if this goes wrong you will need the password, which is kept intact"
-    if ! confirm "continue anyway?" n; then
-      info "skipped. Run 'sudo -i' in another terminal, then re-run with --sudo"
-      return 1
-    fi
-  else
-    ok "a root session exists, so a mistake here is recoverable"
-  fi
-
-  local appid
-  if [[ "${GRUNT_PAM_APPID:-pinned}" == "hostname" ]]; then
-    appid="pam://$(hostname)"
-    info "appId follows the hostname: $appid"
-  else
-    appid="pam://grunt"
-    info "appId pinned to $appid so a hostname change does not invalidate it"
-  fi
-
-  # ---------------------------------------------------------- registration
-  as_root install -d -m 0755 /etc/grunt
-
-  if [[ -f "$PAM_AUTHFILE" ]] && grep -qv '^\s*$' "$PAM_AUTHFILE" 2>/dev/null; then
-    ok "a registration already exists in $PAM_AUTHFILE"
-    info "re-register by deleting that file, then re-running with --sudo"
-  else
-    printf '\n'
-    info "Touch or approve on the phone when prompted."
-    info "If nothing happens, check gruntd is running and the phone is reachable."
-    printf '\n'
-
-    local registration
-    # +presence is the default and is what we want: user presence only, one
-    # approval, no PIN. The phone's own approval is the second factor, so asking
-    # pam_u2f for verification too would only add a redundant prompt.
-    if ! registration=$(as_root pamu2fcfg -i "$appid" 2>&1); then
-      warn "registration failed: $registration"
-      return 1
-    fi
-    printf '%s\n' "$registration" > /tmp/grunt-registration.$$
-    as_root sh -c "cat /tmp/grunt-registration.$$ >> '$PAM_AUTHFILE'"
-    rm -f "/tmp/grunt-registration.$$"
-    as_root chmod 0600 "$PAM_AUTHFILE"
-    ok "registered in $PAM_AUTHFILE (mode 0600)"
-  fi
-
-  # ------------------------------------------------------------- pam line
-  if grep -q 'pam_u2f\.so' "$PAM_SUDO"; then
-    ok "$PAM_SUDO already references pam_u2f; left alone"
-  else
-    local backup
-    backup="${PAM_SUDO}.grunt-backup-$(date +%Y%m%d-%H%M%S)"
-    as_root cp -a "$PAM_SUDO" "$backup"
-    ok "backed up to $backup"
-
-    local tmp
-    tmp="$(mktemp)"
-    {
-      printf '# grunt: touch or password. The sufficient keyword makes a failure\n'
-      printf '# fall through to the password below, so a flat phone is not a lockout.\n'
-      printf '# Never add nouserok: it authenticates absent users (CVE-2020-24612).\n'
-      printf 'auth sufficient pam_u2f.so authfile=%s cue\n' "$PAM_AUTHFILE"
-      cat "$PAM_SUDO"
-    } > "$tmp"
-
-    # Refuse to install a file that is not the shape we expect. If this is not
-    # the stock sudo stack, our line may be in the wrong place or the file may
-    # already be modified in a way we do not understand.
-    if ! grep -q '^@include common-auth' "$tmp"; then
-      rm -f "$tmp"
-      warn "$PAM_SUDO has no '@include common-auth'; refusing to edit it"
-      info "add this line by hand, above the pam_unix line:"
-      info "  auth sufficient pam_u2f.so authfile=$PAM_AUTHFILE cue"
-      return 1
-    fi
-
-    as_root install -m 0644 "$tmp" "$PAM_SUDO"
-    rm -f "$tmp"
-    ok "installed the pam_u2f line into $PAM_SUDO"
-    info "rollback: sudo cp $backup $PAM_SUDO"
-  fi
-
-  return 0
-}
-
-case "$WANT_PAM" in
-  yes) setup_sudo || warn "sudo configuration did not complete; see above" ;;
-  no)  info "skipping the sudo setup (--no-sudo)" ;;
-  ask)
-    if [[ -t 0 || -r /dev/tty ]] && command -v pamu2fcfg >/dev/null 2>&1; then
-      if confirm "let sudo accept the phone as well? (the password is kept)" n; then
-        setup_sudo || warn "sudo configuration did not complete; see above"
-      fi
-    elif ! command -v pamu2fcfg >/dev/null 2>&1; then
-      info "for sudo support: sudo apt install libpam-u2f, then re-run with --sudo"
-    fi
-    ;;
-esac
-
 # ----------------------------------------------------------------- verify
 step "Verifying"
 
@@ -564,10 +423,6 @@ if [[ -x "$SRC_DIR/probe-discovery.sh" ]]; then
     info "run the discovery check with the daemon running:"
     info "  $SRC_DIR/probe-discovery.sh"
   fi
-fi
-
-if grep -q 'pam_u2f\.so' "$PAM_SUDO" 2>/dev/null; then
-  info "test sudo in a NEW terminal:  sudo -k; sudo true"
 fi
 
 # ----------------------------------------------------------------- summary
@@ -601,12 +456,5 @@ elif [[ "${NEEDS_RELOGIN:-false}" == true ]]; then
 EOF
 fi
 
-if [[ -f "$PAM_AUTHFILE" ]]; then
-  cat <<EOF
-  ${B}sudo:${R} configured. Keep a root shell open the first time you use it.
-    rollback:  sudo sed -i '/pam_u2f/d' $PAM_SUDO
-
-EOF
-fi
 
 # bye!!

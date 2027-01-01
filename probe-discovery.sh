@@ -22,8 +22,8 @@ set -euo pipefail
 # happily using.
 #
 # The real test is to ask libfido2. `fido2-token -L` is the enumeration path
-# every client uses, so if it lists the device, browsers, ssh and PAM will find
-# it too, and if it does not, they will not.
+# every client uses, so if it lists the device, browsers and ssh will find it
+# too, and if it does not, they will not.
 
 readonly EXPECTED_VID=0x1209
 readonly EXPECTED_PID=0xf1d0

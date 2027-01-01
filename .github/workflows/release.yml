@@ -104,11 +104,6 @@ jobs:
             curl -fsSL https://raw.githubusercontent.com/TanmayArya-1p/grunt/main/install.sh | bash
             ```
 
-            Add `--sudo` to configure `sudo` as well. Read
-            [docs/PAM-SUDO.md](https://github.com/TanmayArya-1p/grunt/blob/main/docs/PAM-SUDO.md)
-            before you do: it edits `/etc/pam.d/sudo`, and that file can lock
-            you out of your own machine.
-
             Both halves, in full, are in the
             [README](https://github.com/TanmayArya-1p/grunt#install).
 

@@ -59,9 +59,9 @@ pub enum PhoneError {
     /// or nothing listening. Distinct from [PhoneError::Timeout], which means
     /// the connection was made but no answer came.
     ///
-    /// The distinction matters at a `sudo` prompt: an unreachable phone should
-    /// fall through to the password in about a second, whereas a phone that is
-    /// mid-approval deserves patience.
+    /// The distinction matters to a caller: an unreachable phone should be
+    /// reported in about a second, whereas a phone that is mid-approval
+    /// deserves patience.
     Unreachable(String),
     /// The phone refused or the user denied the prompt.
     Denied,
