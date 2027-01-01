@@ -91,16 +91,26 @@ object ApprovalNotification {
             .build()
     }
 
-    /** Show the notification for a pending request. */
+    /**
+     * Show the notification for a pending request.
+     *
+     * The vibration is fired here rather than by the callers so that every
+     * approval mode gets the same cue. The gates differ in how approval is
+     * given, not in how urgently the user needs to know that one is wanted.
+     */
     fun show(context: Context, rpId: String, origin: String) {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.notify(NOTIFICATION_ID, build(context, rpId, origin))
+        Haptics.request(context)
     }
 
-    /** Dismiss it. */
+    /** Dismiss it, and stop any haptic that is still playing. */
     fun dismiss(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.cancel(NOTIFICATION_ID)
+        // The request pattern is short, but a request answered quickly can still
+        // be inside it. Stopping here means the buzz never outlives the decision.
+        Haptics.cancel(context)
     }
 
     /**
@@ -148,6 +158,7 @@ object ApprovalNotification {
             .build()
 
         manager.notify(RESULT_NOTIFICATION_ID, notification)
+        Haptics.confirm(context)
     }
 
     private fun ensureResultChannel(context: Context, manager: NotificationManager) {
@@ -207,7 +218,21 @@ object ApprovalNotification {
         ).apply {
             description = "A signature is waiting for you to shake the phone"
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-            enableVibration(true)
+
+            // Vibration is off on the channel and fired by Haptics instead.
+            //
+            // Two reasons. The channel's pattern is a single short buzz and
+            // cannot be a multi-pulse waveform, which is what this needs. And
+            // firing both would double up on the devices where the channel and
+            // an explicit vibrate() do not deduplicate, which is most of them.
+            //
+            // Consequence worth knowing: a user who silences vibration for this
+            // channel in system settings will still get the app's haptic,
+            // because Haptics does not consult the channel. Silent mode and Do
+            // Not Disturb both still suppress it; only the per-channel toggle
+            // does not. That is the right trade here, because the per-channel
+            // toggle is not something the app can discover intent from.
+            enableVibration(false)
             setShowBadge(true)
         }
         manager.createNotificationChannel(channel)
