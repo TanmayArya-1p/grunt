@@ -22,8 +22,8 @@ JUNIT="${JUNIT_JAR:-/tmp/opencode/junit.jar}"
 HAMCREST="${HAMCREST_JAR:-/tmp/opencode/hamcrest.jar}"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-MAIN="$HERE/app/src/main/kotlin/dev/grunt/gruntd"
-TEST="$HERE/app/src/test/kotlin/dev/grunt/gruntd"
+MAIN="$HERE/app/src/main/kotlin/me/onetincan/grunt"
+TEST="$HERE/app/src/test/kotlin/me/onetincan/grunt"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 

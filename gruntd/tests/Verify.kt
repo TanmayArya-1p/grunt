@@ -62,11 +62,11 @@ private fun runClass(className: String) {
 
 fun main() {
     // Test classes that have no Android dependencies.
-    runClass("dev.grunt.gruntd.CborTest")
-    runClass("dev.grunt.gruntd.CoseKeyTest")
-    runClass("dev.grunt.gruntd.Ctap2CoreTest")
-    runClass("dev.grunt.gruntd.EncryptedStoreTest")
-    runClass("dev.grunt.gruntd.Ctap2MessagesTest")
+    runClass("me.onetincan.grunt.CborTest")
+    runClass("me.onetincan.grunt.CoseKeyTest")
+    runClass("me.onetincan.grunt.Ctap2CoreTest")
+    runClass("me.onetincan.grunt.EncryptedStoreTest")
+    runClass("me.onetincan.grunt.Ctap2MessagesTest")
 
     println()
     if (failed == 0) {

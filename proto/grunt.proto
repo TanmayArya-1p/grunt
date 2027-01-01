@@ -39,7 +39,7 @@ syntax = "proto3";
 package grunt.transport.v1;
 
 option java_multiple_files = true;
-option java_package = "dev.grunt.gruntd.transport";
+option java_package = "me.onetincan.grunt.transport";
 option java_outer_classname = "GruntTransportProto";
 option go_package = "github.com/TanmayArya-1p/grunt/gen/grunt/transport/v1;transportv1";
 

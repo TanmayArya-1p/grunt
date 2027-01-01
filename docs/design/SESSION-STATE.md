@@ -243,11 +243,11 @@ Installed and launched. Verified, not assumed:
 $ adb install -r app/build/outputs/apk/debug/app-debug.apk
 Success                          # needed -d; see below
 
-$ adb shell dumpsys package dev.grunt.gruntd | grep version
+$ adb shell dumpsys package me.onetincan.grunt | grep version
 versionCode=1 minSdk=30 targetSdk=35
 versionName=0.1.0
 
-$ adb shell pidof dev.grunt.gruntd
+$ adb shell pidof me.onetincan.grunt
 19630                            # running
 
 $ adb shell uiautomator dump ... | grep text=

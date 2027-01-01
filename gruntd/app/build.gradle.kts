@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "dev.grunt.gruntd"
+    namespace = "me.onetincan.grunt"
     compileSdk = 35
 
     // Pinned rather than left to the AGP default.
@@ -20,7 +20,7 @@ android {
     buildToolsVersion = "35.0.0"
 
     defaultConfig {
-        applicationId = "dev.grunt.gruntd"
+        applicationId = "me.onetincan.grunt"
         // API 30 is the floor for reliable Keystore + biometric per-use auth.
         minSdk = 30
         targetSdk = 35

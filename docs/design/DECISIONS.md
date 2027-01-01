@@ -218,7 +218,7 @@ ordering: map keys sorted by encoded length, then byte-wise lexically.
 
 ## The gRPC binding, FROZEN 2027-01-01
 
-The generated types are at `dev.grunt.gruntd.transport`:
+The generated types are at `me.onetincan.grunt.transport`:
 `Frame`, `FrameType`, `GruntTransportGrpc`, `GruntTransportGrpcKt`.
 The local `Frame`/`FrameType` mirrors in `GruntTransportService.kt` are
 **deleted**; the generated types are used directly.
