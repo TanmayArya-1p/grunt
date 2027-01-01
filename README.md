@@ -10,7 +10,8 @@ Your laptop gets a virtual security key. The private keys never leave the phone.
 A grunt does the work and stays put.
 
 [![CI](https://github.com/TanmayArya-1p/grunt/actions/workflows/ci.yml/badge.svg)](https://github.com/TanmayArya-1p/grunt/actions/workflows/ci.yml)
-[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
+[![App: MIT](https://img.shields.io/badge/app-MIT-blue.svg)](LICENSE)
+[![Daemon: AGPL--3.0](https://img.shields.io/badge/daemon-AGPL--3.0-blue.svg)](grunt/LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Linux%20%2B%20Android-informational)
 
 </div>
@@ -358,6 +359,22 @@ Honest gaps:
 
 ## Licence
 
-AGPL-3.0. See [LICENSE](LICENSE).
+Two programs, two licences, and the split is forced by one dependency:
+
+| Component | Licence |
+| --- | --- |
+| `gruntd/` — the Android app | MIT |
+| `grunt/` — the laptop daemon | AGPL-3.0 |
+
+The app is MIT because it has no copyleft dependency: its whole tree is
+AndroidX and gRPC, all Apache-2.0.
+
+The daemon is AGPL-3.0 because it links `soft-fido2-transport`, which is
+AGPL-3.0. That crate is the virtual UHID device and the CTAPHID framing, so
+there is no way around it short of reimplementing both.
+
+In practice this costs nothing: the daemon is built from source on the machine
+that uses it and never redistributed, so the network clause is never triggered.
+See [LICENSING.md](LICENSING.md) for the full reasoning.
 
 The mascot is an original drawing.

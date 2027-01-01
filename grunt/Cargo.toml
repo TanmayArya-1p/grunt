@@ -3,6 +3,9 @@ name = "grunt"
 version = "0.1.0"
 edition = "2021"
 description = "Virtual FIDO2 HID device that relays CTAP2 to the phone"
+# AGPL-3.0-or-later, not by preference: soft-fido2-transport is AGPL and this
+# crate links it. See ../LICENSING.md for the full reasoning and the split
+# between this daemon and the MIT-licensed phone app.
 license = "AGPL-3.0-or-later"
 
 [features]
