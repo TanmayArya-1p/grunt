@@ -1,43 +1,65 @@
 #!/bin/bash
 set -euo pipefail
-# script here: check that libfido2 will actually see grunt's virtual device
+# script here: check that libfido2 can actually see grunt's virtual device
 #
-# libfido2 does not find a FIDO key by VID/PID. It reads the HID report
-# descriptor from each /dev/hidrawN and requires Usage Page 0xF1D0. If the
-# descriptor does not declare it, libfido2 skips the node and the key simply is
-# not there: no error, nothing to debug, and `sudo` and ssh both behave as
-# though no key were plugged in.
+# libfido2 does not find a FIDO key by VID/PID. It opens each /dev/hidrawN,
+# reads the HID report descriptor, and requires Usage Page 0xF1D0. If the
+# descriptor does not declare it, libfido2 skips the node entirely and the key
+# is simply not there: no error, nothing to debug, and `sudo` and ssh both
+# behave as though nothing were plugged in.
 #
-# Run this with grunt running, in another terminal. Exits non-zero if the
-# device is not discoverable.
+# This is the check to run when the daemon is running but nothing can see it.
+# It needs no root, changes nothing, and exits non-zero on failure.
 #
 #   ./probe-discovery.sh
+#
+# Run it while grunt is running: the device only exists then.
 
 readonly EXPECTED_VID=0x1209
 readonly EXPECTED_PID=0xf1d0
 
-red()   { printf '\033[38;5;203m%s\033[0m\n' "$*"; }
+red()   { printf '\033[38;5;203m%s\033[0m\n' "$*" >&2; }
 green() { printf '\033[38;5;114m%s\033[0m\n' "$*"; }
-warn()  { printf '\033[38;5;179m[!]\033[0m %s\n' "$*"; }
+dim()   { printf '\033[2m%s\033[0m\n' "$*"; }
 
-found=0
-checked=0
+printf '\n'
 
-for node in /dev/hidraw*; do
-    [ -e "$node" ] || continue
-    checked=$((checked + 1))
+# ---------------------------------------------------------------- /dev/uhid
+#
+# Checked first because the other failures are confusing without it: no node
+# means the daemon is not running, which is a different problem from a node
+# whose descriptor is wrong.
 
-    # The kernel names the parent USB/HID device with its IDs. On a uhid device
-    # there is no USB parent, so fall back to reading the descriptor directly.
-    name=$(basename "$node")
+if [[ ! -e /dev/uhid ]]; then
+  red "× /dev/uhid is missing"
+  dim "  the uhid module is not loaded. Most likely the daemon is not running,"
+  dim "  or the module was never loaded:"
+  dim "    sudo modprobe uhid"
+  printf '\n'
+  exit 1
+fi
+green "✓ /dev/uhid exists"
 
-    # Read the report descriptor via the HIDIOCGRDESC ioctl, which is exactly
-    # what libfido2's is_fido() does. Python is the least-bad way to issue an
-    # ioctl from a shell script.
-    descriptor=$(python3 - "$node" <<'PY' 2>/dev/null || true
+if [[ ! -r /dev/uhid ]]; then
+  red "× /dev/uhid is not readable by $(id -un)"
+  dim "  run this to fix it:"
+  dim "    sudo ./setup-udev.sh"
+  printf '\n'
+  exit 1
+fi
+
+# ------------------------------------------------------------ descriptors
+#
+# Python is the least-bad way to issue an ioctl from a shell script, and this
+# is the same ioctl libfido2's is_fido() uses, so it tests the real thing
+# rather than a proxy for it.
+
+read_descriptor() {
+  python3 - "$1" <<'PY' 2>/dev/null || true
 import fcntl, struct, sys
 
-# linux/hidraw.h: struct hidraw_report_descriptor { __u32 size; __u8 value[HID_MAX_DESCRIPTOR_SIZE]; }
+# linux/hidraw.h
+#   struct hidraw_report_descriptor { __u32 size; __u8 value[HID_MAX_DESCRIPTOR_SIZE]; }
 HID_MAX_DESCRIPTOR_SIZE = 4096
 HIDIOCGRDESCSIZE = 0x80044801
 HIDIOCGRDESC = 0x90044802
@@ -61,47 +83,58 @@ except OSError:
 size = struct.unpack_from("I", buf, 0)[0]
 print(buf[4:4 + size].hex())
 PY
-)
+}
 
-    [ -n "$descriptor" ] || continue
+found=0
+checked=0
 
-    # Usage Page 0xF1D0 encodes as 06 D0 F1 (prefix, then little-endian value).
-    if printf '%s' "$descriptor" | grep -qi '06d0f1'; then
-        green "==> $name declares Usage Page 0xF1D0 — libfido2 will find it"
-        found=$((found + 1))
-    fi
+for node in /dev/hidraw*; do
+  [[ -e "$node" ]] || continue
+  checked=$((checked + 1))
+
+  descriptor="$(read_descriptor "$node")"
+  [[ -n "$descriptor" ]] || continue
+
+  # Usage Page 0xF1D0 encodes as 06 D0 F1: the prefix, then the value
+  # little-endian. Matching the encoded bytes rather than parsing the descriptor
+  # keeps this to the two lines that matter.
+  if printf '%s' "$descriptor" | grep -qi '06d0f1'; then
+    green "✓ $(basename "$node") declares Usage Page 0xF1D0"
+    found=$((found + 1))
+  fi
 done
 
-if [ "$checked" -eq 0 ]; then
-    red "No /dev/hidraw* nodes at all."
-    echo "    Is grunt running? It creates the virtual device on startup."
-    exit 1
+# ------------------------------------------------------------------ verdict
+
+printf '\n'
+
+if [[ "$checked" -eq 0 ]]; then
+  red "× no /dev/hidraw* nodes at all"
+  dim "  grunt creates one on startup, so it is probably not running."
+  printf '\n'
+  exit 1
 fi
 
-if [ "$found" -eq 0 ]; then
-    red "No HID device declares Usage Page 0xF1D0."
-    echo
-    echo "    libfido2 will not see grunt, and it will not say so. Check:"
-    echo "      - is grunt running?"
-    echo "      - does the udev rule match? ls -l /dev/hidraw*"
-    echo "      - did the daemon create the device with the right IDs?"
-    echo "        it should call create_fido_device_with_ids with"
-    echo "        $EXPECTED_VID / $EXPECTED_PID"
-    exit 1
+if [[ "$found" -eq 0 ]]; then
+  red "× none of the $checked hidraw node(s) declare Usage Page 0xF1D0"
+  dim "  libfido2 will not see grunt, and it will not say so. Check:"
+  dim "    - is grunt running?  systemctl --user status grunt"
+  dim "    - did the rule apply?  ./setup-udev.sh --check"
+  dim "    - right vendor/product?  the daemon should call"
+  dim "      create_fido_device_with_ids with $EXPECTED_VID / $EXPECTED_PID"
+  printf '\n'
+  exit 1
 fi
 
-green "==> $found discoverable FIDO device(s); vendor $EXPECTED_VID product $EXPECTED_PID"
+green "✓ $found discoverable device(s); vendor $EXPECTED_VID product $EXPECTED_PID"
 
-# The crate's default IDs are wrong for us, so confirm what is registered.
-if command -v lsusb >/dev/null 2>&1; then
-    if lsusb -d "${EXPECTED_VID}:${EXPECTED_PID}" 2>/dev/null | grep -q .; then
-        green "==> lsusb sees ${EXPECTED_VID}:${EXPECTED_PID}"
-    else
-        # uhid devices are not on a USB bus, so this is informational only.
-        warn "lsusb does not show ${EXPECTED_VID}:${EXPECTED_PID} (expected: uhid is not a USB device)"
-    fi
+# uhid devices are not on a USB bus, so lsusb will not show one and that is
+# not a fault. Said explicitly because its absence looks like a failure.
+if command -v lsusb >/dev/null 2>&1 &&
+   ! lsusb -d "${EXPECTED_VID}:${EXPECTED_PID}" 2>/dev/null | grep -q .; then
+  dim "  (lsusb does not list it: uhid is not a USB device, which is expected)"
 fi
 
-exit 0
+printf '\n'
 
 # bye!!

@@ -68,7 +68,7 @@ fido2-token -L
 `fido2-token -I /dev/hidrawN` prints `caps: 0x00 (nowink, nocbor, msg)`. That is
 **not** an error: the `caps:` line is libfido2's client-side flag word, not the
 CTAPHID capability byte. The device advertises CBOR correctly on the wire. See
-`SESSION-STATE.md` for why this was chased and settled.
+`docs/TROUBLESHOOTING.md` for why this was chased and settled.
 
 ## 4. A browser
 
@@ -81,7 +81,7 @@ Watch what Chrome is doing:
 - `chrome://device-log` — shows the device being detected and CTAP2 traffic.
   Add `?types=FIDO` to filter out Bluetooth noise.
 
-Then a real ceremony. `probe/webauthn-probe.html` in this repo is set up for it:
+Then a real ceremony. `tools/webauthn-probe.html` in this repo is set up for it:
 
 ```sh
 cd /home/tanmay/phone-passkey/probe

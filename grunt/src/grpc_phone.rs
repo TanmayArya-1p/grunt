@@ -15,7 +15,7 @@
 //!
 //! Not done yet, deliberately
 //! --------------------------
-//! The transport is **plaintext**. `INTERFACES.md` freezes mTLS pinned to the
+//! The transport is **plaintext**. `docs/design/DECISIONS.md` freezes mTLS pinned to the
 //! laptop's tailnet node identity, which is a later step: it needs an identity
 //! to pin and a TLS feature on tonic. Until then, run this only over a trust
 //! boundary you already trust, i.e. the tailnet.
@@ -134,7 +134,7 @@ impl GrpcPhone {
 
     /// The single `MSG` frame carrying the whole request payload.
     ///
-    /// `INTERFACES.md` §B.1: grunt never splits the request. CTAPHID already
+    /// `docs/design/DECISIONS.md` §B.1: grunt never splits the request. CTAPHID already
     /// chunked it into 64-byte reports and this side reassembled it, so the
     /// phone gets one frame. Splitting here would only make the phone's job
     /// harder for no benefit.
@@ -265,7 +265,7 @@ impl Phone for GrpcPhone {
 /// Read the phone's frames until the stream half-closes, concatenating `MSG`
 /// payloads.
 ///
-/// `INTERFACES.md` §B.2: `KEEPALIVE` frames are ignored (they exist so the
+/// `docs/design/DECISIONS.md` §B.2: `KEEPALIVE` frames are ignored (they exist so the
 /// CTAPHID client sees traffic during the approval prompt) but they are not
 /// errors. A `CANCEL` from the phone ends the transaction as `Denied`.
 async fn collect_response(mut stream: Streaming<Frame>) -> Result<Vec<u8>, PhoneError> {
@@ -337,7 +337,7 @@ fn map_status(status: tonic::Status) -> PhoneError {
 
 /// Encode a transaction id as the 8-byte big-endian slice the proto expects.
 ///
-/// The proto field is `bytes`, but `INTERFACES.md` freezes it as the 8-byte
+/// The proto field is `bytes`, but `docs/design/DECISIONS.md` freezes it as the 8-byte
 /// CTAPHID channel id, big-endian. Exposed for tests and for the test-double
 /// server, which has to recover the id from a frame.
 pub fn transaction_id_bytes(transaction_id: u64) -> [u8; 8] {

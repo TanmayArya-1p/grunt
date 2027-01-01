@@ -22,57 +22,60 @@ the phone's TEE and never leave it. A grunt does the work and stays put.
 
 **A passkey that lives on your phone, in its trusted hardware.**
 
-Not a software key file on your laptop. Not a password manager's vault. The
-private keys are generated inside your phone's TEE (or StrongBox, on hardware
-that has one), and they never leave it. Every signature happens on the phone,
-after you approve it.
+Your phone becomes a security key for your laptop. The private keys are generated
+inside the phone's TEE (or StrongBox, where present) and never leave it. Every
+signature happens on the phone, after you approve it.
 
-Your laptop gets a **virtual FIDO2 USB device** in exchange. `grunt` runs on
-Linux and presents that device; `gruntd` runs on Android and holds the keys.
-Everything above the virtual device — your browser, `ssh`, PAM, `gpg`, LUKS —
-sees an ordinary security key and needs no patching.
+Your laptop sees an ordinary FIDO2 security key, so your browser, `ssh` and
+`sudo` work without patching anything.
 
-### Why that is the interesting part
+### Why the hardware part matters
 
-A passkey is only as good as the thing that holds its private key. If that is a
+A passkey is only as good as the thing holding its private key. If that is a
 file, it can be copied, and the copy is indistinguishable from the original.
 Binding the key to hardware is what makes a passkey a *credential* rather than a
 secret.
 
-Phones are the only hardware keys most people own, and they already have exactly
-the right parts: a secure element that will not export key material, and a
-biometric sensor the platform trusts. grunt is plumbing that connects the two to
-standards your laptop already speaks, instead of inventing a new one.
+Phones are the only hardware keys most people own, and they already have the
+right parts: a secure element that will not export key material, and a biometric
+sensor the platform trusts. grunt connects the two to standards your laptop
+already speaks.
 
-Two consequences worth knowing:
+In fingerprint mode the key is created with `setUserAuthenticationRequired(true)`,
+so the Keystore itself refuses to sign without a fresh biometric authorisation. A
+compromised app cannot talk it round. The other approval modes are weaker, and
+the app marks them in amber on every screen rather than hiding it in Settings.
 
-- **Approval is a hardware operation, not a prompt we drew.** In fingerprint
-  mode the key is created with `setUserAuthenticationRequired(true)`, so the
-  Keystore refuses to sign without a fresh biometric authorisation. A
-  compromised app cannot talk it round. The other modes are weaker, and the app
-  says so, in orange, on every screen.
-- **The phone has a screen, and the laptop cannot reach it.** That is the whole
-  reason to keep keys on a phone rather than a laptop, and the approval screen
-  is built around using it: the origin in full, whether the key is
-  hardware-bound, and a countdown.
+## What you can do with it
 
-If you want the honest comparison with a YubiKey, including where this is
-weaker, see [below](#how-it-compares-to-a-yubikey).
+Same job as a YubiKey, using the hardware you already carry. Concretely:
 
-```
-┌──────────────────────────┐              ┌─────────────────────────┐
-│  LAPTOP                  │              │  PHONE                  │
-│                          │              │                         │
-│  Chrome / ssh / PAM      │              │  gruntd                 │
-│         │                │              │         │               │
-│      libfido2            │              │    CTAP2 core           │
-│         │                │              │         │               │
-│    /dev/hidrawN          │              │   Keystore (hardware)   │
-│         │                │              │         │               │
-│       grunt  ────────────┼── tailnet ───┼───  approval gate       │
-│    (a dumb wire)         │              │                         │
-└──────────────────────────┘              └─────────────────────────┘
-```
+- **Log into websites** with a passkey, without a password. Chrome and Firefox
+  see it as an ordinary security key.
+- **Use SSH keys** that live in hardware, so `~/.ssh/id_ed25519_sk` cannot be
+  copied off the machine.
+- **Run `sudo`** with a phone approval instead of a password, and still keep the
+  password as a fallback.
+- **Carry one device** rather than a key that lives in a drawer and is gone when
+  you are somewhere else.
+
+## How it works
+
+Two pieces, and you only have to think about one of them.
+
+**On the laptop:** a small daemon that pretends to be a USB security key. Your
+browser, `ssh` and `sudo` talk to it through the normal FIDO2 path, so nothing
+needs patching.
+
+**On the phone:** the app, which holds the actual keys in the Keystore and asks
+you to approve each request.
+
+They talk over your tailnet, so the phone does not need to be plugged in or even
+on the same network. The laptop sends a request; the phone shows it to you and
+signs only if you approve.
+
+The design notes, if you want them, are in
+[`ARCHITECTURE.md`](ARCHITECTURE.md) and [`docs/design/`](docs/design/).
 
 ## What it looks like
 
@@ -88,27 +91,22 @@ the phone, so the laptop making the request cannot influence what it says. It is
 not pictured above because it only exists while a request is live, and it
 expires in 25 seconds.
 
-## Why this exists
+## Why not just use a YubiKey
 
-A YubiKey is a great security key. It is also a small object that lives in a
-drawer, works on one machine, and is gone the moment you are somewhere else.
+A YubiKey is excellent. This exists for two specific reasons.
 
-Your phone is already with you, already has a secure element, and already knows
-who you are. `grunt` makes it an authenticator.
+**It is already with you.** A security key only protects you if you have it. A
+key in a drawer at home is not protecting the laptop you took to a café.
 
-The requirements it was built against:
+**It has a screen.** This is the part a YubiKey cannot do. When a site asks for
+a signature, your phone can show you the full domain and whether the key is
+hardware-bound, and wait for you to decide. A YubiKey blinks. This is the whole
+reason to keep keys on a phone rather than a laptop: the phone has a display the
+requesting machine cannot reach or draw over.
 
-| | |
-| --- | --- |
-| **R1** | Signing happens in trusted hardware. The key is generated in the phone's Keystore and never leaves it. |
-| **R2** | Every signature needs a deliberate gesture. Nothing auto-approves. |
-| **R3** | No private key material on the laptop, not even wrapped. |
-| **R4** | It should not feel worse than a YubiKey. |
+### How the security model compares
 
-## How it compares to a YubiKey
-
-The short version: **the security model is the same shape, with different
-hardware underneath.**
+The same shape, with different hardware underneath:
 
 | | YubiKey | grunt |
 | --- | --- | --- |
@@ -117,7 +115,7 @@ hardware underneath.**
 | **Per-signature gesture** | Physical touch | Fingerprint, or a deliberate double shake |
 | **Gesture verified by hardware** | Yes, a capacitive button | Fingerprint mode: yes. Shake mode: by the app |
 | **Speaks CTAP2** | Yes | Yes |
-| **Works with unmodified browsers/SSH** | Yes | Yes, via the virtual USB device |
+| **Works with unmodified browsers/SSH** | Yes | Yes, via a virtual USB device |
 | **Physical presence required** | The key must be plugged in | The phone must be reachable on your tailnet |
 | **Attestation** | Vendor certificate | Self-attestation, all-zero AAGUID |
 | **Attack surface** | Firmware you cannot inspect | An app, a daemon, and your tailnet |
@@ -296,7 +294,7 @@ Settings) are not asked for again.
 The window is wall-clock and per-site. Nothing extends it: not motion, not
 location, not being at your desk. That is deliberate — a rule an attacker can
 keep alive by supplying an input is not a gate, it is a delay. See
-[Rejected designs](PLAN.md#rejected-designs).
+[Rejected designs](docs/design/PLAN.md#rejected-designs).
 
 ## Approval modes
 
@@ -356,23 +354,40 @@ means the whole path works. See [docs/TESTING-WEBAUTHN.md](docs/TESTING-WEBAUTHN
 ## Project layout
 
 ```
-grunt/          the laptop daemon (Rust)
-gruntd/         the phone app (Kotlin, Compose)
-proto/          the wire contract, compiled by both
-udev/           the rule that grants /dev/uhid
-docs/           testing notes, the PAM guide, and design research
-probe-discovery.sh  check that libfido2 can see the device
-PLAN.md         requirements and the designs that were rejected
-ARCHITECTURE.md what each component does
-INTERFACES.md   settled decisions, and what was disproved
-SESSION-STATE.md running handoff between sessions
+grunt/                  the laptop daemon (Rust)
+gruntd/                 the phone app (Kotlin, Compose)
+proto/                  the wire contract, compiled by both
+udev/                   the rule that grants /dev/uhid
+tools/                  a WebAuthn test page for the browser path
+
+install.sh              the laptop installer (see Install)
+setup-udev.sh           grant /dev/uhid access; --check reports state
+probe-discovery.sh      check that libfido2 can see the device
+
+docs/
+  TROUBLESHOOTING.md    failure modes and what they actually mean
+  PAM-SUDO.md           configuring sudo, and the lockout rules
+  TESTING-WEBAUTHN.md   testing the browser path end to end
+  U2F-ARCHITECTURE.md   why no CTAP1 code was needed
+  design/               planning notes and the decision log
+
+ARCHITECTURE.md         what each component does
 ```
+
+The two scripts worth knowing about when something is wrong:
+
+```sh
+./probe-discovery.sh      # can libfido2 see the device at all?
+./setup-udev.sh --check   # is /dev/uhid access correctly in place?
+```
+
+Neither needs root and neither changes anything.
 
 ## Status
 
 Working and verified on real hardware: the virtual HID device, CTAPHID framing,
 the gRPC transport over the tailnet, credential creation, and assertions whose
-signatures verify. 163 Kotlin tests and 49 Rust tests pass.
+signatures verify. 184 Kotlin tests and 49 Rust tests pass.
 
 Honest gaps:
 
@@ -386,7 +401,11 @@ Honest gaps:
   was developed against. Keys are TEE-backed, which is hardware but not a
   discrete element.
 - **No vendor attestation**, as above.
-- **The approval cache is not persisted**, so it resets when the app is killed.
+- **Reinstalling loses your passkeys' registrations.** Credentials created under
+  one approval mode cannot sign under another, so switching modes means
+  re-registering with each site.
+- **The app is not on F-Droid yet.** Metadata and store listing are written and
+  in the repository; the submission has not been filed. See `fdroid/`.
 
 ## Licence
 

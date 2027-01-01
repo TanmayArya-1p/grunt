@@ -13,12 +13,12 @@ import kotlin.math.sqrt
  *
  * Why a shake rather than a tap: the phone is usually in a pocket or on a desk
  * when a passkey is requested, so the gesture has to work without looking at the
- * screen or taking the phone out. `PLAN.md` calls this "flip to approve" and
+ * screen or taking the phone out. `docs/design/PLAN.md` calls this "flip to approve" and
  * lists it after the notification; it is the same idea.
  *
  * ## Why this is a real gesture and not an ambient signal
  *
- * `PLAN.md` rejects pocket detection, geofencing and proximity because those
+ * `docs/design/PLAN.md` rejects pocket detection, geofencing and proximity because those
  * are inputs an attacker can supply for free by waiting. A shake is not that: it
  * needs the phone physically in hand and moved deliberately, twice, inside a
  * short window. It is a distinct action, not a condition that happens to be

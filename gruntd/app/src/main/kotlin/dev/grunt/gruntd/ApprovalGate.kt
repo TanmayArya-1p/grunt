@@ -25,7 +25,7 @@ package dev.grunt.gruntd
  * ## What an implementation must guarantee
  *
  * 1. **One prompt per assertion.** Approval is not cached across transactions
- *    beyond the explicit window in `PLAN.md` (per-RP, wall-clock, default 15
+ *    beyond the explicit window in `docs/design/PLAN.md` (per-RP, wall-clock, default 15
  *    minutes). It is never extended by presence, location or motion.
  * 2. **The user sees the real relying party.** [rpId] and [origin] come from the
  *    parsed CTAP2 request, not from anything the laptop sends out of band. A

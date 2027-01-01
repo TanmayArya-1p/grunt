@@ -1,5 +1,16 @@
 # grunt — session state
 
+> **Archived working notes.** This was the session handoff while the project was
+> being built, and it is kept for the record rather than as a guide. It claims
+> to be newer than the other docs and that is no longer true: the build has
+> moved on, filenames have changed, and some of what is described as pending is
+> done.
+>
+> For current information see [`../../README.md`](../../README.md) and
+> [`../TROUBLESHOOTING.md`](../TROUBLESHOOTING.md). The durable findings from
+> this file were extracted into the troubleshooting guide; the play-by-play is
+> history.
+
 Handoff for the next session. Read this first, then `PLAN.md`,
 `ARCHITECTURE.md`, and `INTERFACES.md`. Where this file and those disagree,
 this file is newer.

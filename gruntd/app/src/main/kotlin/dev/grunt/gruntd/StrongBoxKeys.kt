@@ -31,7 +31,7 @@ import java.security.interfaces.ECPublicKey
  * the choice is reported rather than hidden.
  *
  * This is a deliberate weakening of the original R1 wording. See
- * `INTERFACES.md`, "DEVICE REALITY CHECK".
+ * `docs/design/DECISIONS.md`, "DEVICE REALITY CHECK".
  */
 class StrongBoxKeys(
     private val keyStore: KeyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) },

@@ -262,46 +262,41 @@ if [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then
 fi
 
 # ------------------------------------------------------------- permissions
+#
+# Delegated, not duplicated.
+#
+# This block used to reimplement the privileged sequence inline, and drifted:
+# it never persisted the module load, and it never verified that the rule
+# actually produced the group and mode it claimed. setup-udev.sh does both, and
+# two copies of a privileged sequence is how the second copy ends up missing a
+# step the first one has.
+#
+# The indirection costs one process and buys a single place to fix it.
 step "Granting access to /dev/uhid"
-if [[ -e /dev/uhid ]]; then
-  RULE_SRC="$SRC_DIR/udev/90-grunt.rules"
-  RULE_DST="/etc/udev/rules.d/90-grunt.rules"
-  if [[ -f "$RULE_SRC" ]]; then
-    if [[ -n "$SUDO" ]]; then
-      # Every privileged step is guarded rather than left to `set -e`.
-      #
-      # Unguarded, a failed `sudo` — no TTY, a cancelled prompt, a password
-      # timeout — aborted the whole script, so everything after this point
-      # silently never ran. That included the entire sudo configuration, which is
-      # the second half of the install, and the summary the user reads. An
-      # install that stops half way without saying so is worse than one that
-      # fails outright.
-      udev_ok=true
-      $SUDO modprobe uhid 2>/dev/null || true
-      getent group uhid >/dev/null || $SUDO groupadd --system uhid || udev_ok=false
-      $SUDO install -m 0644 "$RULE_SRC" "$RULE_DST" || udev_ok=false
-      $SUDO usermod -aG uhid "$(id -un)" || udev_ok=false
-      $SUDO udevadm control --reload-rules || udev_ok=false
-      $SUDO udevadm trigger --sysname-match=uhid --action=add 2>/dev/null || true
+SETUP_UDEV="$SRC_DIR/setup-udev.sh"
 
-      if [[ "$udev_ok" == true ]]; then
-        ok "installed $RULE_DST"
-        NEEDS_RELOGIN=true
-      else
-        warn "could not install the udev rule; the daemon will not be able to"
-        warn "open /dev/uhid until you do, as root:"
-        info "  install -m 0644 $RULE_SRC $RULE_DST"
-        info "  groupadd --system uhid; usermod -aG uhid $(id -un)"
-      fi
-    else
-      warn "skipped: needs root"
-    fi
-  else
-    warn "no udev rule in the source tree; skipped"
-  fi
+if [[ ! -f "$SETUP_UDEV" ]]; then
+  warn "no setup-udev.sh in the source tree; skipping /dev/uhid access"
+elif [[ -z "$SUDO" ]]; then
+  warn "skipped: needs root"
+  info "run this when you have root:"
+  info "  sudo $SETUP_UDEV"
 else
-  warn "/dev/uhid does not exist; load the module or the daemon will not start"
-  info "  sudo modprobe uhid"
+  # `|| true` is deliberate. A privileged failure must not abort the script:
+  # ungated by `set -e`, it silently truncated the install and skipped
+  # everything after it, including the entire sudo configuration and the
+  # summary the user reads. An install that stops half way without saying so is
+  # worse than one that fails outright.
+  if $SUDO "$SETUP_UDEV" ${GRUNT_UIDEV_USER:+--user "$GRUNT_UIDEV_USER"}; then
+    NEEDS_RELOGIN=true
+  else
+    warn "could not grant /dev/uhid access; the daemon will not be able to"
+    warn "open the virtual device until you run:"
+    info "  sudo $SETUP_UDEV"
+    # Record it so the closing summary can repeat it, rather than leaving the
+    # user with a scrolling warning they have already lost.
+    UDEV_INCOMPLETE=true
+  fi
 fi
 
 # ------------------------------------------------------------------- config
@@ -536,9 +531,16 @@ ${GREEN}${B}Installed.${R}
 
 EOF
 
-if [[ "${NEEDS_RELOGIN:-false}" == true ]]; then
+if [[ "${UDEV_INCOMPLETE:-false}" == true ]]; then
   cat <<EOF
-  ${YELLOW}${B}Log out and back in${R} for the uhid group to take effect.
+  ${RED}${B}Action needed:${R} /dev/uhid access was not granted, so the daemon
+  cannot present a virtual key yet. Run:
+    sudo $SRC_DIR/setup-udev.sh
+
+EOF
+elif [[ "${NEEDS_RELOGIN:-false}" == true ]]; then
+  cat <<EOF
+  ${B}Log out and back in${R} for the uhid group to take effect.
   Until then the daemon cannot open /dev/uhid.
 
 EOF

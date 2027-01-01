@@ -6,11 +6,9 @@ gruntd/.gradle/
 gruntd/build/
 gruntd/app/build/
 gruntd/local.properties
+.kotlin/
 
-# Kotlin compiler session state
-gruntd/.kotlin/
-
-# Python tooling scratch (from probe scripts)
+# Python tooling scratch
 .ruff_cache/
 __pycache__/
 *.pyc
@@ -20,6 +18,15 @@ __pycache__/
 .vscode/
 *.iml
 *.swp
+*~
 
 # OS
 .DS_Store
+Thumbs.db
+
+# Local secrets and machine-specific config. Nothing here should ever be
+# committed; listed so that a mistake shows up as an ignored file rather than
+# as a diff.
+.env
+*.pem
+*.key

@@ -1,6 +1,6 @@
 # Architecture: grunt
 
-Companion to `PLAN.md`. This file describes what each component does and how
+Companion to `docs/design/PLAN.md`. This file describes what each component does and how
 data moves between them, without prescribing implementation.
 
 ## The one-sentence model
@@ -96,7 +96,7 @@ because the phone is the only component with a secure element and a screen.
    and does not filter on transport; a `uhid` device appears as `/dev/hidrawN`
    and is enumerated normally. Confirmed on this machine with the user's own
    `chrome://device-log`. The original worry was a snap/AppArmor confinement
-   bug, not a Chrome limitation. Full writeup in `INTERFACES.md`.
+   bug, not a Chrome limitation. Full writeup in `docs/design/DECISIONS.md`.
 2. ~~Tailscale on Android: can `gruntd` bind a gRPC listener on the tailnet IP
    and get a cert the laptop can pin?~~ **ANSWERED 2027-01-01: the networking
    half is yes.** The phone is on the tailnet at `100.101.179.78`, the laptop
@@ -106,14 +106,14 @@ because the phone is the only component with a secure element and a screen.
 3. Does StrongBox on the target phone support `setUserAuthenticationRequired`
    with a per-use auth for EC keys, or does it require an auth-per-use token
    flow? **Answered by hardware rather than by code: the phone has no StrongBox
-   at all.** The TEE is the only option. See `INTERFACES.md`.
+   at all.** The TEE is the only option. See `docs/design/DECISIONS.md`.
 4. ~~`libfido2-dev` and `fido2-tools` are not installed.~~ Installed and used;
    `fido2-token -L` lists the virtual device.
 
 ## Decisions taken since this file was written
 
 - The CTAPHID layer is **not** hand-written. `soft-fido2-transport` provides the
-  UHID device and CTAPHID framing. See `INTERFACES.md`.
+  UHID device and CTAPHID framing. See `docs/design/DECISIONS.md`.
 - The udev rule matches on `KERNELS=="0003:1209:F1D0.*"`, not on
   `ATTRS{idVendor}`, which never matches a `uhid` device.
 - Naming: laptop binary `grunt`, phone daemon `gruntd`, contract `grunt-proto`.

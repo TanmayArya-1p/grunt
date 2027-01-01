@@ -7,7 +7,7 @@ import java.security.Signature
  *
  * ## This removes R2. That is the point, and it is temporary.
  *
- * `PLAN.md` requires an explicit human gesture per assertion, and the whole
+ * `docs/design/PLAN.md` requires an explicit human gesture per assertion, and the whole
  * reason grunt exists rather than a software key on the laptop is that the
  * gesture is structural. This gate deletes that property: any process that can
  * reach the phone on the tailnet can obtain a signature without anyone

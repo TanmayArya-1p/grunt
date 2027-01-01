@@ -60,7 +60,7 @@ whole plan turns on it. The chain:
    `fido_dev_force_u2f()` and degrades (`src/dev.c:195-210`).
 
 Our INIT response advertises `caps = 0x04`, verified on the wire in
-`SESSION-STATE.md`. So the bit is set, CTAP2 is used, and the only hard
+`docs/TROUBLESHOOTING.md`. So the bit is set, CTAP2 is used, and the only hard
 requirement is that **`getInfo` keeps succeeding**.
 
 ### What this means
@@ -88,7 +88,7 @@ CBOR from the advertised capabilities, libfido2 silently falls back to U2F, and
 this device does not implement U2F — so `pam_u2f` would fail in a way that looks
 like a broken key rather than a protocol mismatch.
 
-Worth a comment on the constant and a note in `INTERFACES.md`, since it is the
+Worth a comment on the constant and a note in `docs/design/DECISIONS.md`, since it is the
 kind of thing that looks like a harmless capability flag.
 
 Related: the research also found that `U2F_VERSION` (INS `0x03`) is **not

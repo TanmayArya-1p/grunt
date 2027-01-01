@@ -348,7 +348,7 @@ class AuthenticatorService : Service() {
  *
  * Created on first use with `setUserAuthenticationRequired(false)`: listing
  * credentials must not require a fingerprint. The per-assertion gate is on the
- * signing key, not on this one. See `INTERFACES.md`.
+ * signing key, not on this one. See `docs/design/DECISIONS.md`.
  */
 object KeystoreFileKey {
     fun provide(): javax.crypto.SecretKey {
