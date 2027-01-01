@@ -39,6 +39,15 @@ import kotlinx.coroutines.launch
  */
 class GruntTransportService(
     private val core: Ctap2Core,
+    /**
+     * Routes each request to the handler for its framing.
+     *
+     * The laptop tags every MSG with the CTAPHID command it came from, so a
+     * CTAP1/U2F client is refused with a proper status word instead of having
+     * its APDU parsed as CBOR.
+     */
+    private val dispatcher: AuthenticatorDispatcher =
+        AuthenticatorDispatcher { request -> core.handle(request) },
     private val keepaliveIntervalMs: Long = 2_000L,
 ) : GruntTransportGrpcKt.GruntTransportCoroutineImplBase() {
 
@@ -50,7 +59,8 @@ class GruntTransportService(
      * the core is busy, using virtual time rather than sleeping. Production
      * always uses the real core; nothing outside this file can reach it.
      */
-    internal var handler: suspend (ByteArray) -> ByteArray = { core.handle(it) }
+    internal var handler: suspend (AuthenticatorDispatcher.Protocol, ByteArray) -> ByteArray =
+        { protocol, payload -> dispatcher.dispatch(protocol, payload) }
 
     /**
      * Runs one CTAPHID transaction.
@@ -126,7 +136,7 @@ class GruntTransportService(
                 }
             }
             try {
-                handler(request)
+                handler(inbound.protocol, request)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -215,6 +225,9 @@ class GruntTransportService(
             val transactionId = first.transactionId
             val payload = java.io.ByteArrayOutputStream()
             var sawInit = false
+            // The framing is a property of the request, so it is taken from the
+            // MSG frame rather than assumed. Every real client sends CTAP2.
+            var protocol = AuthenticatorDispatcher.Protocol.CTAP2
 
             for (frame in frames) {
                 when (frame.type) {
@@ -229,6 +242,7 @@ class GruntTransportService(
                         sawInit = true
                     }
                     FrameType.FRAME_TYPE_MSG -> {
+                        protocol = AuthenticatorDispatcher.Protocol.fromWire(frame.protocol.number)
                         payload.write(frame.payload.toByteArray())
                         // Check as we go: a client cannot make the phone buffer
                         // unbounded memory before the cap is noticed.
@@ -257,6 +271,7 @@ class GruntTransportService(
                 transactionId = transactionId,
                 payload = bytes,
                 kind = if (bytes.isEmpty()) RequestKind.EMPTY else RequestKind.READY,
+                protocol = protocol,
             )
         }
     }
@@ -269,5 +284,14 @@ class GruntTransportService(
         val transactionId: ByteString,
         val payload: ByteArray?,
         val kind: RequestKind,
+        /**
+         * The framing the request uses, taken from the first MSG frame.
+         *
+         * Defaults to CTAP2 because that is what every real client sends; the
+         * tag exists so a CTAP1 client is refused rather than misparsed, not to
+         * change the common path.
+         */
+        val protocol: AuthenticatorDispatcher.Protocol =
+            AuthenticatorDispatcher.Protocol.CTAP2,
     )
 }

@@ -3,6 +3,7 @@ package dev.grunt.gruntd
 import com.google.protobuf.ByteString
 import dev.grunt.gruntd.transport.Frame
 import dev.grunt.gruntd.transport.FrameType
+import dev.grunt.gruntd.transport.Protocol
 import io.grpc.Status
 import io.grpc.StatusException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -42,11 +43,22 @@ class GruntTransportServiceTest {
 
     // --------------------------------------------------------------- fixtures
 
-    private fun frame(type: FrameType, payload: ByteArray = ByteArray(0)): Frame =
+    /**
+     * A frame as the laptop sends it.
+     *
+     * The protocol tag is set because a real client always sets it, and the
+     * dispatcher refuses an untagged request rather than guessing its framing.
+     */
+    private fun frame(
+        type: FrameType,
+        payload: ByteArray = ByteArray(0),
+        protocol: Protocol = Protocol.PROTOCOL_CTAP2,
+    ): Frame =
         Frame.newBuilder()
             .setTransactionId(tid)
             .setType(type)
             .setPayload(ByteString.copyFrom(payload))
+            .setProtocol(protocol)
             .build()
 
     private val init = frame(FrameType.FRAME_TYPE_INIT)
@@ -178,7 +190,7 @@ class GruntTransportServiceTest {
         // whole reason KEEPALIVE exists: the laptop must see liveness, not
         // silence, while the approval prompt is open.
         val svc = service(intervalMs = 1_000L)
-        svc.handler = {
+        svc.handler = { _, _ ->
             delay(3_500)
             byteArrayOf(0x00, 0xAA.toByte())
         }
@@ -204,7 +216,7 @@ class GruntTransportServiceTest {
         // After the response is emitted, no further keepalive may appear; the
         // emitter must be cancelled, not merely unobserved.
         val svc = service(intervalMs = 500L)
-        svc.handler = {
+        svc.handler = { _, _ ->
             delay(600)
             byteArrayOf(0x00)
         }
@@ -267,5 +279,64 @@ class GruntTransportServiceTest {
             service().transact(failing).toList()
         }
         assertEquals(Status.Code.UNKNOWN, statusOf(e).code)
+    }
+
+    // ------------------------------------------------------- protocol routing
+
+    @Test
+    fun `an untagged request is refused rather than assumed to be ctap2`() = runTest {
+        // The protocol field defaults to 0 on the wire. Guessing its framing
+        // would mean parsing bytes whose protocol we do not know, so it is
+        // refused. A real client always sets the field.
+        val untagged = Frame.newBuilder()
+            .setTransactionId(tid)
+            .setType(FrameType.FRAME_TYPE_MSG)
+            .setPayload(ByteString.copyFrom(getInfo))
+            .build()
+
+        val out = service()
+            .transact(listOf(init, untagged).asFlow())
+            .toList()
+
+        assertEquals(1, out.size)
+        assertEquals(FrameType.FRAME_TYPE_MSG, out[0].type)
+        // CTAP2 INVALID_CBOR, not a success.
+        assertEquals(0x02, out[0].payload.byteAt(0).toInt() and 0xff)
+    }
+
+    @Test
+    fun `a ctap1 request is refused with a u2f status word`() = runTest {
+        // End to end through the service: the tag survives framing, and a U2F
+        // client gets 0x6D00 rather than CTAP2 bytes it would misread.
+        val out = service()
+            .transact(
+                listOf(
+                    init,
+                    frame(FrameType.FRAME_TYPE_MSG, byteArrayOf(0x00, 0x02), Protocol.PROTOCOL_CTAP1),
+                ).asFlow(),
+            )
+            .toList()
+
+        assertEquals(1, out.size)
+        val payload = out[0].payload.toByteArray()
+        assertContentEquals(byteArrayOf(0x6d, 0x00), payload, "SW_INS_NOT_SUPPORTED")
+    }
+
+    @Test
+    fun `the protocol tag survives multi-frame reassembly`() = runTest {
+        // The tag is read from the MSG frame, not assumed from the first frame
+        // seen, so a transaction that spans several frames still routes.
+        val out = service()
+            .transact(
+                listOf(
+                    init,
+                    frame(FrameType.FRAME_TYPE_MSG, byteArrayOf(0x00), Protocol.PROTOCOL_CTAP1),
+                    frame(FrameType.FRAME_TYPE_MSG, byteArrayOf(0x02), Protocol.PROTOCOL_CTAP1),
+                ).asFlow(),
+            )
+            .toList()
+
+        val payload = out[0].payload.toByteArray()
+        assertContentEquals(byteArrayOf(0x6d, 0x00), payload)
     }
 }
