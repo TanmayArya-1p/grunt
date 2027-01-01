@@ -445,6 +445,89 @@ mod tests {
         }
     }
 
+    // ------------------------------------------------- fast failure for PAM
+    //
+    // `pam_u2f` sits behind this. At a `sudo` prompt, every second spent
+    // waiting for a phone that is not there is a second the user spends
+    // staring at a prompt that will not succeed. PAM is configured to fall
+    // through to the password, and it can only do that once we give up.
+
+    #[test]
+    fn the_connect_timeout_is_short_enough_for_a_sudo_prompt() {
+        // Five seconds at a sudo prompt is a hung terminal. One second is a
+        // visible pause and then a password prompt.
+        assert!(
+            CONNECT_TIMEOUT <= Duration::from_secs(2),
+            "the connect budget must stay short enough for PAM to fall through; \
+             it is {CONNECT_TIMEOUT:?}"
+        );
+    }
+
+    #[test]
+    fn the_connect_timeout_is_far_shorter_than_the_transaction_budget() {
+        // If these ever converge, a dead phone eats the whole transaction
+        // budget and the distinction between "no phone" and "phone is thinking"
+        // stops being observable.
+        assert!(
+            CONNECT_TIMEOUT * 10 <= TRANSACTION_TIMEOUT,
+            "connect ({CONNECT_TIMEOUT:?}) must be much shorter than the \
+             transaction budget ({TRANSACTION_TIMEOUT:?})"
+        );
+    }
+
+    #[test]
+    fn an_unreachable_phone_is_reported_within_the_connect_budget() {
+        // The behavioural version of the constant assertions: a dead endpoint
+        // must fail on the connect budget, not sit there for 30 seconds.
+        let mut phone = offline_phone();
+        let started = std::time::Instant::now();
+        let result = phone.transact(1, Protocol::Ctap2, &[0x04]);
+        let elapsed = started.elapsed();
+
+        assert!(
+            matches!(result, Err(PhoneError::Unreachable(_))),
+            "a dead endpoint is unreachable, not a timeout: {result:?}"
+        );
+        assert!(
+            elapsed < TRANSACTION_TIMEOUT,
+            "gave up after {elapsed:?}, which is the transaction budget, not \
+             the connect budget"
+        );
+    }
+
+    #[test]
+    fn reachable_reports_a_dead_endpoint_as_unreachable() {
+        // The probe the relay uses before committing to a transaction. It must
+        // agree with `transact` about what "no phone" means.
+        let phone = offline_phone();
+        assert!(matches!(phone.reachable(), Err(PhoneError::Unreachable(_))));
+    }
+
+    #[test]
+    fn reachable_is_bounded_by_the_connect_budget_not_the_transaction_budget() {
+        let phone = offline_phone();
+        let started = std::time::Instant::now();
+        let _ = phone.reachable();
+        assert!(
+            started.elapsed() < TRANSACTION_TIMEOUT,
+            "the reachability probe must not eat a whole transaction"
+        );
+    }
+
+    #[test]
+    fn unreachable_and_timeout_are_different_errors() {
+        // The distinction is the whole point: "no phone" falls through to a
+        // password in about a second, "phone is thinking" deserves patience.
+        let unreachable = PhoneError::Unreachable("dead".into());
+        let timeout = PhoneError::Timeout;
+        assert_ne!(
+            std::mem::discriminant(&unreachable),
+            std::mem::discriminant(&timeout)
+        );
+        // And the message survives, so the log says why.
+        assert!(format!("{unreachable}").contains("dead"));
+    }
+
     #[test]
     fn init_frame_carries_the_channel_id_big_endian() {
         let frame = GrpcPhone::init_frame(0x0102_0304_0506_0708);

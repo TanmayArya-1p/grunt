@@ -31,7 +31,16 @@ data class PendingApproval(
      * matters.
      */
     val hardwareBound: Boolean,
-)
+) {
+    /**
+     * The relying party, classified.
+     *
+     * `pam_u2f` sends `pam://$HOSTNAME`, which is not an origin and must not be
+     * presented as one. Classifying here rather than in the composable keeps the
+     * rule testable. See [RelyingParty].
+     */
+    val relyingParty: RelyingParty get() = RelyingParty(id = rpId, name = "")
+}
 
 /**
  * The single outstanding approval request.

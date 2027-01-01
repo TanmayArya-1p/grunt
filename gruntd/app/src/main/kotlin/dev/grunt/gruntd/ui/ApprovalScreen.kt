@@ -128,9 +128,14 @@ fun ApprovalScreen(
         Spacer(Modifier.weight(1f))
 
         // ------------------------------------------------------------- origin
+        //
+        // The identifier is what the user is being asked to trust, so how it is
+        // framed is part of the decision. A domain is recognisable and can be
+        // checked against the address bar; `pam://victos` is a local convention
+        // that nothing vouches for. They are not shown the same way.
         Column(Modifier.fillMaxWidth()) {
             Text(
-                "SIGNING FOR",
+                request.relyingParty.heading,
                 color = t.muted,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
@@ -138,13 +143,22 @@ fun ApprovalScreen(
             )
             Spacer(Modifier.height(t.s2))
             Text(
-                request.origin,
+                request.relyingParty.display,
                 color = t.ink,
                 fontSize = 26.sp,
                 fontWeight = FontWeight.Bold,
                 lineHeight = 34.sp,
                 modifier = Modifier.fillMaxWidth(),
             )
+            request.relyingParty.explanation?.let { explanation ->
+                Spacer(Modifier.height(t.s3))
+                Text(
+                    explanation,
+                    color = t.muted,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                )
+            }
             if (request.rpId != request.origin) {
                 Spacer(Modifier.height(t.s2))
                 Text(
