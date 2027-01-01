@@ -15,7 +15,7 @@ class ApprovalReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION_DENY) return
-        ShakeApprovalGate.denyOutstanding()
+        ApprovalRouter.deny()
         ApprovalNotification.dismiss(context)
     }
 

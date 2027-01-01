@@ -121,7 +121,7 @@ class AuthenticatorService : Service() {
 
         // The shake detector runs for the life of the service. It only acts when
         // a request is outstanding, so an idle phone is unaffected.
-        shakeDetector = ShakeDetector(this) { ShakeApprovalGate.approveOutstanding() }.also {
+        shakeDetector = ShakeDetector(this) { ApprovalRouter.approve() }.also {
             if (it.available) it.start() else Log.w(TAG, "no accelerometer: shake approval unavailable")
         }
 
@@ -174,10 +174,16 @@ class AuthenticatorService : Service() {
         val gate: dev.grunt.gruntd.SigningApprovalGate = when (mode) {
             ApprovalMode.AUTO -> AutoApproveGate()
             ApprovalMode.SHAKE -> ShakeApprovalGate(this)
-            // The prompt needs a FragmentActivity, which a Service is not, so
-            // the gate denies here and the activity drives the real prompt. Keys
-            // are still auth-bound below, so the hardware refuses regardless.
-            ApprovalMode.BIOMETRIC -> DenyAllApprovalGate()
+            // The real prompt, not a deny-all placeholder. It reaches the UI
+            // through ActiveActivity, because a Service cannot itself host a
+            // BiometricPrompt and the app may not be on screen.
+            //
+            // This used to be DenyAllApprovalGate with the reasoning that "the
+            // activity drives the real prompt". Nothing drove it: the approval
+            // screen's buttons were wired to the shake gate, so in fingerprint
+            // mode the strongest mode, and the one most likely to be selected,
+            // had approval buttons that did nothing. See PendingApproval.
+            ApprovalMode.BIOMETRIC -> BiometricApprovalGate()
         }
 
         val recording = RecordingGate(gate) { rpId, approved, cached ->

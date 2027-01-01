@@ -4,9 +4,7 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.fragment.app.FragmentActivity
 import java.security.Signature
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
@@ -41,7 +39,6 @@ import java.util.concurrent.atomic.AtomicReference
  * time out.
  */
 class BiometricApprovalGate(
-    private val activity: FragmentActivity,
     private val timeoutMs: Long = DEFAULT_TIMEOUT_MS,
 ) : SigningApprovalGate {
 
@@ -60,20 +57,28 @@ class BiometricApprovalGate(
      * Ask for one biometric approval.
      *
      * Returns false on every failure path: no enrolled biometric, a locked
-     * device, a cancelled prompt, a timeout, or an error. There is no path
-     * where an absent prompt is read as consent.
+     * device, a cancelled prompt, a timeout, no activity to prompt from, or an
+     * error. There is no path where an absent prompt is read as consent.
      */
     override fun approve(rpId: String, origin: String): Boolean {
-        if (!canAuthenticate()) return false
+        // No activity means no way to prompt, and no prompt means no consent.
+        // The app asks to stay running in the background for exactly this
+        // reason; see ActiveActivity.
+        val activity = ActiveActivity.current
+        if (activity == null) {
+            android.util.Log.w(TAG, "no activity to prompt from; denying $rpId")
+            return false
+        }
+        if (!canAuthenticate(activity)) return false
         approved.set(false)
-        return runPrompt(rpId, origin, cryptoObject = null)
+        return runPrompt(activity, rpId, origin, cryptoObject = null)
     }
 
     /**
      * Run the prompt bound to a signing operation, then produce the signature.
      *
-     * This is the path hardware-backed keys require. The caller supplies an
-     * already-armed `Signature` over the bytes to be signed; the prompt
+     * This is the path hardware-backed keys require. The caller supplies a
+     * function that arms a `Signature` over the bytes to be signed; the prompt
      * authorises it, and the signature is produced in the success callback
      * while the authorisation is live.
      *
@@ -84,7 +89,12 @@ class BiometricApprovalGate(
         origin: String,
         arm: () -> Signature,
     ): ByteArray? {
-        if (!canAuthenticate()) return null
+        val activity = ActiveActivity.current
+        if (activity == null) {
+            android.util.Log.w(TAG, "no activity to prompt from; denying $rpId")
+            return null
+        }
+        if (!canAuthenticate(activity)) return null
         approved.set(false)
 
         val produced = AtomicReference<ByteArray?>(null)
@@ -95,7 +105,7 @@ class BiometricApprovalGate(
         val signature = arm()
         val crypto = BiometricPrompt.CryptoObject(signature)
 
-        val ok = runPrompt(rpId, origin, cryptoObject = crypto, onSuccess = { result ->
+        val ok = runPrompt(activity, rpId, origin, cryptoObject = crypto, onSuccess = { result ->
             // `result.cryptoObject` is the authorised Signature. Sign here,
             // inside the callback, while the key is permitted to operate.
             val authorised = result.cryptoObject?.signature
@@ -117,9 +127,15 @@ class BiometricApprovalGate(
     /**
      * Show the prompt and block until it is answered.
      *
+     * The in-app approval screen is published alongside the system prompt so the
+     * user sees the request in the app too, and so the same [PendingApproval]
+     * plumbing serves every mode. Tapping Approve there resolves this prompt's
+     * decision rather than racing it.
+     *
      * @return true if the user approved, false otherwise (including timeout).
      */
     private fun runPrompt(
+        activity: FragmentActivity,
         rpId: String,
         origin: String,
         cryptoObject: BiometricPrompt.CryptoObject?,
@@ -127,60 +143,75 @@ class BiometricApprovalGate(
     ): Boolean {
         inFlight.lock()
         try {
-            val latch = CountDownLatch(1)
+            val decision = ApprovalDecision()
 
-            activity.runOnUiThread {
-                val prompt = BiometricPrompt(
-                    activity,
-                    Executors.newSingleThreadExecutor(),
-                    object : BiometricPrompt.AuthenticationCallback() {
-                        override fun onAuthenticationSucceeded(
-                            result: BiometricPrompt.AuthenticationResult,
-                        ) {
-                            onSuccess(result)
-                            approved.set(true)
-                            latch.countDown()
-                        }
+            ApprovalNotification.markPending(rpId)
+            ApprovalNotification.show(activity, rpId, origin)
+            ApprovalRequest.publish(
+                PendingApproval(
+                    rpId = rpId,
+                    origin = origin,
+                    receivedAt = System.currentTimeMillis(),
+                    timeoutMs = timeoutMs,
+                    // The whole point of this mode. The key is gated by the
+                    // Keystore, so the screen can say so truthfully.
+                    hardwareBound = true,
+                ),
+            )
 
-                        override fun onAuthenticationError(code: Int, message: CharSequence) {
-                            // Cancellation, lockout, hardware errors. All denial.
-                            android.util.Log.i(TAG, "biometric error $code: $message")
-                            latch.countDown()
-                        }
+            return ApprovalRouter.withAnswerer(decision) {
+                activity.runOnUiThread {
+                    val prompt = BiometricPrompt(
+                        activity,
+                        Executors.newSingleThreadExecutor(),
+                        object : BiometricPrompt.AuthenticationCallback() {
+                            override fun onAuthenticationSucceeded(
+                                result: BiometricPrompt.AuthenticationResult,
+                            ) {
+                                onSuccess(result)
+                                approved.set(true)
+                                decision.approve()
+                            }
 
-                        override fun onAuthenticationFailed() {
-                            // One bad finger. The prompt stays up for a retry, so
-                            // this is not a final answer.
-                        }
-                    },
-                )
+                            override fun onAuthenticationError(code: Int, message: CharSequence) {
+                                // Cancellation, lockout, hardware errors. All denial.
+                                android.util.Log.i(TAG, "biometric error $code: $message")
+                                decision.deny()
+                            }
 
-                val info = BiometricPrompt.PromptInfo.Builder()
-                    .setTitle(titleFor(rpId))
-                    .setSubtitle(origin)
-                    .setDescription(descriptionFor(rpId))
-                    // Device credential is deliberately NOT allowed: a passkey
-                    // should need the fingerprint enrolled when the key was
-                    // created, not a PIN that may be shoulder-surfed.
-                    .setNegativeButtonText("Deny")
-                    .setConfirmationRequired(true)
-                    .build()
+                            override fun onAuthenticationFailed() {
+                                // One bad finger. The prompt stays up for a
+                                // retry, so this is not a final answer.
+                            }
+                        },
+                    )
 
-                if (cryptoObject != null) {
-                    prompt.authenticate(info, cryptoObject)
-                } else {
-                    prompt.authenticate(info)
+                    val info = BiometricPrompt.PromptInfo.Builder()
+                        .setTitle(titleFor(rpId))
+                        .setSubtitle(origin)
+                        .setDescription(descriptionFor(rpId))
+                        // Device credential is deliberately NOT allowed: a
+                        // passkey should need the fingerprint enrolled when the
+                        // key was created, not a PIN that may be
+                        // shoulder-surfed.
+                        .setNegativeButtonText("Deny")
+                        .setConfirmationRequired(true)
+                        .build()
+
+                    if (cryptoObject != null) {
+                        prompt.authenticate(info, cryptoObject)
+                    } else {
+                        prompt.authenticate(info)
+                    }
                 }
-            }
 
-            val answered = try {
-                latch.await(timeoutMs, TimeUnit.MILLISECONDS)
-            } catch (e: InterruptedException) {
-                Thread.currentThread().interrupt()
-                false
+                val answer = decision.await(timeoutMs)
+                answer == true && approved.get()
             }
-            return answered && approved.get()
         } finally {
+            ApprovalNotification.clearPending()
+            ApprovalNotification.dismiss(activity)
+            ApprovalRequest.clear()
             inFlight.unlock()
         }
     }
@@ -189,7 +220,7 @@ class BiometricApprovalGate(
      * True if a prompt could succeed: a strong biometric is enrolled and the
      * device is not locked out.
      */
-    fun canAuthenticate(): Boolean {
+    fun canAuthenticate(activity: FragmentActivity): Boolean {
         val manager = BiometricManager.from(activity)
         return manager.canAuthenticate(ALLOWED_AUTHENTICATORS) ==
             BiometricManager.BIOMETRIC_SUCCESS

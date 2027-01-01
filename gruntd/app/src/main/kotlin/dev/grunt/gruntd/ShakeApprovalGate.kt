@@ -2,9 +2,6 @@ package dev.grunt.gruntd
 
 import android.content.Context
 import java.security.Signature
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Approval by shaking the phone twice.
@@ -31,30 +28,18 @@ import java.util.concurrent.atomic.AtomicBoolean
  * from the biometric design, and it is the reason this is a deliberate choice
  * for a single-user personal tool rather than a default. [BiometricApprovalGate]
  * remains the stronger option.
+ *
+ * ## How the shake reaches this object
+ *
+ * Through [ApprovalRouter], not through a static pointer on this class. The
+ * pointer approach meant the approval UI had to know which gate implementation
+ * was active, and it silently broke in every mode that was not this one. See
+ * [ApprovalRouter] for the full account.
  */
 class ShakeApprovalGate(
     private val context: Context,
     private val timeoutMs: Long = DEFAULT_TIMEOUT_MS,
 ) : SigningApprovalGate {
-
-    /**
-     * Guards the outstanding request.
-     *
-     * Only one request is ever outstanding: transactions are serialised by the
-     * transport, and a second notification would be ambiguous about which one a
-     * shake approves.
-     */
-    private val outstanding = Object()
-
-    @Volatile
-    private var waiting = false
-
-    @Volatile
-    private var latch: CountDownLatch? = null
-
-    /** The signature armed for the current request, produced once approved. */
-    @Volatile
-    private var armed: Signature? = null
 
     override fun approve(rpId: String, origin: String): Boolean {
         // Approval without a signing operation, used by `reset`. There is
@@ -72,8 +57,7 @@ class ShakeApprovalGate(
         // The signature is armed only after approval, and used immediately: a
         // Keystore operation is single-use and must not outlive the decision.
         return try {
-            val signature = armed ?: arm()
-            signature.sign()
+            arm().sign()
         } catch (e: java.security.SignatureException) {
             android.util.Log.e(TAG, "signature failed after shake approval", e)
             null
@@ -89,17 +73,6 @@ class ShakeApprovalGate(
      * @return true only if the user shook the phone twice before the timeout.
      */
     private fun awaitShake(rpId: String, origin: String): Boolean {
-        synchronized(outstanding) {
-            if (waiting) {
-                // A second request while one is pending is refused rather than
-                // queued: approving an ambiguous request is worse than making
-                // the client retry.
-                android.util.Log.w(TAG, "a request is already awaiting approval; refusing $rpId")
-                return false
-            }
-            waiting = true
-        }
-
         // Notified on the lock screen, so it is readable and shakeable without
         // unlocking. The in-app screen is published alongside it: the phone's
         // screen is what makes this app worth having, so it shows the request
@@ -112,50 +85,26 @@ class ShakeApprovalGate(
                 origin = origin,
                 receivedAt = System.currentTimeMillis(),
                 timeoutMs = timeoutMs,
+                // Shake approval cannot bind to the hardware: the Keystore only
+                // accepts an auth token from a biometric prompt, so a key that
+                // required one could never be used here. See ApprovalMode.
                 hardwareBound = false,
             ),
         )
-        ShakeApprovalGate.current = this
 
-        val wait = CountDownLatch(1)
-        latch = wait
-
-        val approved = try {
-            wait.await(timeoutMs, TimeUnit.MILLISECONDS)
-        } catch (e: InterruptedException) {
-            Thread.currentThread().interrupt()
-            false
+        val decision = ApprovalDecision()
+        val result = ApprovalRouter.withAnswerer(decision) {
+            val answer = decision.await(timeoutMs)
+            if (answer == true) {
+                android.util.Log.i(TAG, "approved by shake: $rpId")
+            }
+            answer == true
         }
 
-        synchronized(outstanding) {
-            waiting = false
-            latch = null
-            armed = null
-        }
         ApprovalNotification.clearPending()
         ApprovalNotification.dismiss(context)
         ApprovalRequest.clear()
-        ShakeApprovalGate.current = null
-
-        return approved
-    }
-
-    /** Called by the shake listener when a double shake is detected. */
-    fun onShake() {
-        val wait = latch ?: return
-        if (!waiting) return
-        android.util.Log.i(TAG, "approved by shake: ${ApprovalNotification.pendingRpId}")
-        wait.countDown()
-    }
-
-    /** Called by the Deny action. */
-    fun onDeny() {
-        val wait = latch ?: return
-        if (!waiting) return
-        android.util.Log.i(TAG, "denied from the notification: ${ApprovalNotification.pendingRpId}")
-        // The latch is released but nothing marks approval, so the wait returns
-        // false and the signature is never produced.
-        wait.countDown()
+        return result
     }
 
     companion object {
@@ -167,26 +116,5 @@ class ShakeApprovalGate(
          * which is a worse error to show.
          */
         const val DEFAULT_TIMEOUT_MS = 25_000L
-
-        /**
-         * The gate currently waiting, so the shake listener can reach it.
-         *
-         * A static because the shake detector is registered by the service while
-         * the gate is invoked on a gRPC thread, and threading a reference
-         * between them would mean another layer of plumbing for one pointer.
-         */
-        @Volatile
-        var current: ShakeApprovalGate? = null
-            private set
-
-        /** Deny whatever is outstanding. Used by the notification's Deny action. */
-        fun denyOutstanding() {
-            current?.onDeny()
-        }
-
-        /** Approve whatever is outstanding. Used by the shake listener. */
-        fun approveOutstanding() {
-            current?.onShake()
-        }
     }
 }

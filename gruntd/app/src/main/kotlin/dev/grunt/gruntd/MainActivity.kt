@@ -57,9 +57,26 @@ class MainActivity : FragmentActivity() {
             android.util.Log.i(TAG, "notification permission granted=$granted")
         }
 
+    /**
+     * Stop publishing this activity.
+     *
+     * Identity-checked inside [ActiveActivity]: during a configuration change
+     * the new activity's `onCreate` runs before the old one's `onDestroy`, and a
+     * blind clear would leave the process with no UI to prompt from.
+     */
+    override fun onDestroy() {
+        ActiveActivity.clear(this)
+        super.onDestroy()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         settings = SettingsStore(this)
+
+        // Publish this activity so a gate running on a gRPC thread can show a
+        // system prompt. Cleared in onDestroy; see ActiveActivity for why this
+        // is a weak reference and why a missing activity means denial.
+        ActiveActivity.set(this)
 
         // Draw behind the system bars so the Chirpy canvas reaches the edges, and
         // let each screen inset its own content. Without this the bars get an
@@ -160,13 +177,22 @@ class MainActivity : FragmentActivity() {
                     },
                     onRecheckPermissions = { requirements = PermissionCheck.all(this) },
                     onApproveRequest = {
-                        // Wired straight to the gate. The in-app buttons and the
-                        // shake gesture reach the same code, so there is one
-                        // place that decides what approval means.
-                        ShakeApprovalGate.approveOutstanding()
+                        // Ask the pending request who should answer it, rather
+                        // than assuming the shake gate. The old code called
+                        // ShakeApprovalGate directly, which was a silent no-op
+                        // in fingerprint mode: the button looked live and did
+                        // nothing.
+                        if (!ApprovalRouter.approve()) {
+                            android.util.Log.w(
+                                "gruntd",
+                                "Approve tapped with no pending request",
+                            )
+                        }
                     },
                     onDenyRequest = {
-                        ShakeApprovalGate.denyOutstanding()
+                        if (!ApprovalRouter.deny()) {
+                            android.util.Log.w("gruntd", "Deny tapped with no pending request")
+                        }
                     },
                     onFinishOnboarding = {
                         // Only leaves the checklist once nothing essential is
