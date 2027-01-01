@@ -180,6 +180,40 @@ ssh-copy-id -i ~/.ssh/id_ed25519_sk.pub you@host
 ssh -i ~/.ssh/id_ed25519_sk you@host
 ```
 
+### With `sudo`
+
+```sh
+sudo apt install libpam-u2f
+sudo ./setup-pam-u2f.sh
+```
+
+`sudo` then accepts a phone approval **or** your password. The password never
+goes away: `pam_u2f` is installed as `sufficient`, so any failure falls through
+to `pam_unix` below it. A phone that is flat, asleep, or off the tailnet costs
+you one touch attempt and then you type your password.
+
+Two things this deliberately does not do:
+
+- **It never writes `nouserok`.** That option makes authentication *succeed*
+  when the user is missing from the authfile, including when the authfile is
+  malformed. It is a bypass, not a fallback, and carries
+  [CVE-2020-24612](https://www.redhat.com/security/cve/cve-2020-24612).
+- **It never uses `required`.** A phone is a network device with a battery, not
+  a key in a drawer. Under `required`, anyone who blackholes the traffic denies
+  you `sudo` on your own machine, and a flat battery locks you out.
+
+Unreachable is detected in about a second rather than the full 30-second
+transaction budget, which is what makes the fall-through actually work. See
+[`docs/PAM-SUDO.md`](docs/PAM-SUDO.md) for the lockout rules and recovery, and
+[`docs/U2F-ARCHITECTURE.md`](docs/U2F-ARCHITECTURE.md) for why no CTAP1 code was
+needed.
+
+If in doubt whether libfido2 can see the device at all:
+
+```sh
+./probe-discovery.sh
+```
+
 ### Buying yourself an approval window
 
 By default every signature needs a gesture. After one approval, further
@@ -253,7 +287,9 @@ grunt/          the laptop daemon (Rust)
 gruntd/         the phone app (Kotlin, Compose)
 proto/          the wire contract, compiled by both
 udev/           the rule that grants /dev/uhid
-docs/           testing notes and design research
+docs/           testing notes, the PAM guide, and design research
+setup-pam-u2f.sh    configure sudo to accept the phone
+probe-discovery.sh  check that libfido2 can see the device
 PLAN.md         requirements and the designs that were rejected
 ARCHITECTURE.md what each component does
 INTERFACES.md   settled decisions, and what was disproved
@@ -264,10 +300,14 @@ SESSION-STATE.md running handoff between sessions
 
 Working and verified on real hardware: the virtual HID device, CTAPHID framing,
 the gRPC transport over the tailnet, credential creation, and assertions whose
-signatures verify. 137 Kotlin tests and 28 Rust tests pass.
+signatures verify. 163 Kotlin tests and 49 Rust tests pass.
 
 Honest gaps:
 
+- **The `sudo` configuration is written but not applied here.** The script is
+  tested and shellcheck-clean, and the code path is covered, but `libpam-u2f`
+  is not installed on the development machine, so nobody has actually run
+  `sudo` through the phone. Treat `setup-pam-u2f.sh` as reviewed, not proven.
 - **mTLS is not implemented.** The transport is plaintext, protected only by
   being on your tailnet. Anything on that tailnet can reach the daemon.
 - **The phone has no StrongBox support on many devices**, including the one this
