@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -48,11 +49,16 @@ import dev.grunt.gruntd.data.Device
 import dev.grunt.gruntd.data.DeviceState
 
 /**
- * The laptops this phone serves.
+ * This phone as an authenticator, then the laptops it serves.
  *
- * Leads with each laptop's state as a single dot, and keeps the detail behind a
- * tap. The status dot is the whole of the list's information design: one
- * glanceable bit per row, no layout shift as it changes.
+ * The panel comes first because of what a user is doing when they open this
+ * tab: the laptop in front of them will not authenticate, and they need the
+ * address to point it at. That address is a property of the phone, not of any
+ * one laptop, and it used to be buried two levels down inside a per-device log
+ * screen.
+ *
+ * The device list is secondary by design. For the common single-laptop setup it
+ * is a list of one whose contents the user already knows.
  */
 @Composable
 fun DevicesScreen(
@@ -66,9 +72,15 @@ fun DevicesScreen(
     val devices by vm.settings.devices.collectAsState()
     val selectedId by vm.selectedDeviceId.collectAsState()
     val probing by vm.probing.collectAsState()
+    val mode by vm.settings.approvalMode.collectAsState()
+    val status by vm.serverStatus.collectAsState()
+    val clipboard = LocalClipboardManager.current
 
     var showAdd by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<Device?>(null) }
+    var copied by remember { mutableStateOf(false) }
+
+    val endpoint = listenerAddress?.let { "http://$it:$listenerPort" }
 
     Column(
         Modifier
@@ -77,6 +89,66 @@ fun DevicesScreen(
             .padding(t.s4)
             .imePadding(),
     ) {
+        // ------------------------------------------------------ this phone
+        //
+        // The one block to read when the laptop will not authenticate. It
+        // answers: is this phone serving, where, and does it ask before signing.
+        SectionHeader("This phone")
+        VSpace(3)
+        Panel {
+            Column(Modifier.padding(t.s3)) {
+                // The address gets its own full-width line rather than a
+                // LabeledRow. In a labelled row it shares the width with its
+                // label and wraps mid-octet, which is the worst possible place
+                // to break: the user is copying this by eye while typing it on
+                // another machine.
+                Label("Serving at")
+                VSpace(1)
+                SelectionContainer {
+                    Text(
+                        endpoint ?: "not listening",
+                        color = t.ink,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                if (endpoint != null) {
+                    VSpace(2)
+                    SecondaryButton(
+                        if (copied) "Copied" else "Copy address",
+                        onClick = {
+                            clipboard.setText(AnnotatedString(endpoint))
+                            copied = true
+                        },
+                    )
+                }
+
+                VSpace(3)
+                Rule()
+                VSpace(3)
+
+                // "Last request" rather than a bare count: a number with no time
+                // attached cannot tell a working setup from one that stopped
+                // answering last week.
+                LabeledRow("Approval", mode.label)
+                VSpace(2)
+                LabeledRow(
+                    "Last request",
+                    when {
+                        inboundCount == 0L -> "never"
+                        lastInboundAt == null -> "$inboundCount total"
+                        else -> "${relativeAge(lastInboundAt!!)} · $inboundCount total"
+                    },
+                )
+                VSpace(2)
+                LabeledRow("Service", status, last = true)
+            }
+        }
+
+        VSpace(4)
+
         SectionHeader(
             "Devices",
             trailing = {

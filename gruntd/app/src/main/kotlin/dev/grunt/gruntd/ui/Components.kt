@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -101,9 +102,28 @@ fun SectionHeader(
  *   addresses, which are the one thing here a user needs on another machine.
  * @param last suppresses the separator, for the final row in a group.
  */
+/**
+ * A field label on its own line.
+ *
+ * The stacked half of [LabeledRow]. A labelled row puts the label and its value
+ * side by side, which is right for short values and wrong for long ones: a
+ * tailnet address sharing the width with a label wraps mid-octet, in a string
+ * the user is reading character by character.
+ */
 @Composable
-fun LabeledRow(
-    label: String,
+fun Label(text: String, modifier: Modifier = Modifier) {
+    val t = LocalGruntTokens.current
+    Text(
+        text,
+        color = t.inkSoft,
+        fontSize = 16.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = modifier,
+    )
+}
+
+@Composable
+fun LabeledRow(    label: String,
     value: String,
     modifier: Modifier = Modifier,
     valueColor: Color? = null,
@@ -116,13 +136,19 @@ fun LabeledRow(
             Modifier.fillMaxWidth().padding(vertical = t.s3),
             verticalAlignment = Alignment.Top,
         ) {
+            // `widthIn` rather than a fixed width. A fixed column has to be
+            // sized for the longest label it will ever see, which steals width
+            // from the value; and a label one character longer than the guess
+            // wraps into the value column. The minimum keeps the ragged edge
+            // predictable, the maximum stops a long label starving the value.
             Text(
                 label,
                 color = t.inkSoft,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.width(130.dp),
+                modifier = Modifier.widthIn(min = 110.dp, max = 150.dp),
             )
+            Spacer(Modifier.width(t.s3))
             // `fontFamily = AnnotationMono` is not optional: a bare TextStyle
             // replaces the inherited LocalTextStyle rather than merging with it,
             // so omitting the family silently dropped the theme's face and the

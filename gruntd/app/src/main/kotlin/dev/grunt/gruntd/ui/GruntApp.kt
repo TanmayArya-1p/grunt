@@ -307,6 +307,12 @@ private fun Header(status: String, mode: ApprovalMode) {
         //
         // Amber, not red: it is a deliberate choice, not a fault. Red is
         // reserved for things that are broken.
+        //
+        // Indented to the wordmark's left edge rather than the row's, so the
+        // line reads as a subtitle of "grunt" instead of floating under the
+        // mascot. The offset is the icon plus the gap, which is why it is
+        // written as those two values rather than a magic number.
+        Spacer(Modifier.width(32.dp + t.s2))
         ModeLine(mode)
     }
     Rule()

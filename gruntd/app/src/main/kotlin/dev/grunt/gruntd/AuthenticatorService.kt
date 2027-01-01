@@ -1,5 +1,9 @@
 package dev.grunt.gruntd
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -47,6 +51,28 @@ class AuthenticatorService : Service() {
         @Volatile
         var lastStatus: String = "not started"
             private set
+
+        /**
+         * The same status, observable.
+         *
+         * [lastStatus] is polled by UI that was already composed; this exists so
+         * a change is *pushed*. Without it the app showed "not started" forever,
+         * because the activity read the static once and nothing re-read it: the
+         * header could say Listening while a panel on the same screen said not
+         * started.
+         */
+        private val _status = MutableStateFlow(lastStatus)
+        val status: StateFlow<String> = _status.asStateFlow()
+
+        /**
+         * Record a new status line and notify observers.
+         *
+         * The single writer, so the static and the flow cannot diverge.
+         */
+        internal fun publishStatus(line: String) {
+            lastStatus = line
+            _status.value = line
+        }
 
         /** When the laptop last reached us, or null if it never has. */
         @Volatile
@@ -129,7 +155,7 @@ class AuthenticatorService : Service() {
             startServer()
         } catch (e: Throwable) {
             Log.e(TAG, "could not start the authenticator", e)
-            lastStatus = "failed: ${e.message}"
+            publishStatus("failed: ${e.message}")
             updateNotification(lastStatus)
         }
     }
@@ -144,7 +170,7 @@ class AuthenticatorService : Service() {
         shakeDetector?.stop()
         server?.shutdown()
         server = null
-        lastStatus = "stopped"
+        publishStatus("stopped")
         super.onDestroy()
     }
 
@@ -230,12 +256,14 @@ class AuthenticatorService : Service() {
             .start()
 
         server = bound
-        lastStatus = buildString {
-            append("listening on ")
-            append(tailnetAddress() ?: "0.0.0.0")
-            append(":")
-            append(PORT)
-        }
+        publishStatus(
+            buildString {
+                append("listening on ")
+                append(tailnetAddress() ?: "0.0.0.0")
+                append(":")
+                append(PORT)
+            },
+        )
         Log.i(TAG, lastStatus)
         updateNotification("listening, ${mode.label.lowercase()} approval")
     }

@@ -1,6 +1,7 @@
 package dev.grunt.gruntd.ui
 
 import android.app.Application
+import dev.grunt.gruntd.AuthenticatorService
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.grunt.gruntd.data.ConnectionChecker
@@ -43,8 +44,16 @@ class GruntViewModel(app: Application) : AndroidViewModel(app) {
     val selectedDeviceId: StateFlow<String?> = _selectedDeviceId.asStateFlow()
 
     /** Server status reported by the running authenticator, if any. */
-    private val _serverStatus = MutableStateFlow("not started")
-    val serverStatus: StateFlow<String> = _serverStatus.asStateFlow()
+    /**
+     * The authenticator service's status, mirrored for the UI.
+     *
+     * Sourced from the service's own flow rather than set by hand. It used to be
+     * a local `MutableStateFlow` with a setter that nothing ever called, so the
+     * header read "not started" for the process's whole life even while the
+     * service was listening. A status that cannot change is worse than no
+     * status: it looks like information.
+     */
+    val serverStatus: StateFlow<String> = AuthenticatorService.status
 
     /** Per-device connection history. In memory only; see [ConnectionLog]. */
     val connectionLog = ConnectionLog()
@@ -163,10 +172,6 @@ class GruntViewModel(app: Application) : AndroidViewModel(app) {
     /** The device currently being probed, if any. */
     private val _probing = MutableStateFlow<String?>(null)
     val probing: StateFlow<String?> = _probing.asStateFlow()
-
-    fun setServerStatus(status: String) {
-        _serverStatus.value = status
-    }
 
     /** Record an approval decision, for the log screen. */
     fun recordDecision(rpId: String, approved: Boolean, cached: Boolean) {
