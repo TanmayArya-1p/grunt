@@ -192,7 +192,9 @@ mod tests {
     #[test]
     fn get_info_succeeds() {
         let mut p = StubPhone::new();
-        let resp = p.transact(1, &[CTAP_GET_INFO]).expect("getInfo");
+        let resp = p
+            .transact(1, Protocol::Ctap2, &[CTAP_GET_INFO])
+            .expect("getInfo");
         assert_eq!(resp[0], 0x00, "CTAP2 status byte must be success");
         assert_eq!(resp[1], 0xA3, "expected a 3-entry CBOR map");
     }
@@ -204,7 +206,9 @@ mod tests {
     #[test]
     fn get_info_keys_are_canonical() {
         let mut p = StubPhone::new();
-        let resp = p.transact(1, &[CTAP_GET_INFO]).expect("getInfo");
+        let resp = p
+            .transact(1, Protocol::Ctap2, &[CTAP_GET_INFO])
+            .expect("getInfo");
 
         // Walk the map and collect each key. Offsets are hand-computed from the
         // encoding above; the test fails loudly if the layout shifts.
@@ -235,7 +239,7 @@ mod tests {
         let mut p = StubPhone::new();
         // 0x01 is authenticatorMakeCredential; the stub does not implement it.
         assert!(matches!(
-            p.transact(1, &[0x01]),
+            p.transact(1, Protocol::Ctap2, &[0x01]),
             Err(PhoneError::Protocol(_))
         ));
     }
@@ -245,7 +249,7 @@ mod tests {
         let mut p = StubPhone::new();
         p.cancel(7);
         assert!(matches!(
-            p.transact(7, &[CTAP_GET_INFO]),
+            p.transact(7, Protocol::Ctap2, &[CTAP_GET_INFO]),
             Err(PhoneError::Denied)
         ));
     }

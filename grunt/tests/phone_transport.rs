@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use grunt::grpc_phone::GrpcPhone;
 use grunt::grpc_test_server::{scripted, Reply, TestServer};
-use grunt::phone::{Phone, PhoneError};
+use grunt::phone::{Phone, PhoneError, Protocol};
 
 /// A CTAP2 `authenticatorGetInfo` request, as the HID loop would hand it over.
 const GET_INFO: &[u8] = &[0x04];
@@ -33,7 +33,9 @@ fn a_ctap2_request_reaches_the_phone_and_its_response_comes_back() {
     let server = TestServer::start(scripted(vec![Reply::msg(GET_INFO_RESPONSE.to_vec())]));
     let mut phone = GrpcPhone::new(server.endpoint()).expect("client should build");
 
-    let response = phone.transact(0xdead_beef, GET_INFO).expect("transact");
+    let response = phone
+        .transact(0xdead_beef, Protocol::Ctap2, GET_INFO)
+        .expect("transact");
 
     assert_eq!(
         response, GET_INFO_RESPONSE,
@@ -47,7 +49,9 @@ fn the_phone_sees_init_then_the_request_payload_unchanged() {
     let rec = Arc::clone(&server.recorder());
     let mut phone = GrpcPhone::new(server.endpoint()).expect("client should build");
 
-    phone.transact(0x0102_0304, GET_INFO).expect("transact");
+    phone
+        .transact(0x0102_0304, Protocol::Ctap2, GET_INFO)
+        .expect("transact");
 
     // Give the server task a moment to finish recording, then assert.
     let types = rec.types();
@@ -83,7 +87,9 @@ fn keepalives_do_not_corrupt_the_response() {
     ]));
     let mut phone = GrpcPhone::new(server.endpoint()).expect("client should build");
 
-    let response = phone.transact(1, GET_INFO).expect("transact");
+    let response = phone
+        .transact(1, Protocol::Ctap2, GET_INFO)
+        .expect("transact");
     assert_eq!(response, GET_INFO_RESPONSE);
 }
 
@@ -97,7 +103,9 @@ fn a_response_split_across_frames_is_reassembled() {
     ]));
     let mut phone = GrpcPhone::new(server.endpoint()).expect("client should build");
 
-    let response = phone.transact(2, GET_INFO).expect("transact");
+    let response = phone
+        .transact(2, Protocol::Ctap2, GET_INFO)
+        .expect("transact");
     assert_eq!(response, GET_INFO_RESPONSE);
 }
 
@@ -109,7 +117,7 @@ fn a_denied_prompt_surfaces_as_denied_not_as_a_transport_error() {
     let server = TestServer::start(scripted(vec![Reply::Cancel]));
     let mut phone = GrpcPhone::new(server.endpoint()).expect("client should build");
 
-    match phone.transact(3, GET_INFO) {
+    match phone.transact(3, Protocol::Ctap2, GET_INFO) {
         Err(PhoneError::Denied) => {}
         other => panic!("expected Denied, got {other:?}"),
     }
@@ -123,7 +131,7 @@ fn an_unreachable_phone_is_not_reported_as_a_user_denial() {
         GrpcPhone::with_timeout("http://127.0.0.1:1", std::time::Duration::from_millis(500))
             .expect("client should build");
 
-    match phone.transact(4, GET_INFO) {
+    match phone.transact(4, Protocol::Ctap2, GET_INFO) {
         Err(PhoneError::Unreachable(_)) | Err(PhoneError::Timeout) => {}
         Err(PhoneError::Denied) => panic!("a dead endpoint must not look like a user denial"),
         other => panic!("expected Unreachable or Timeout, got {other:?}"),

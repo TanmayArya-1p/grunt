@@ -19,7 +19,7 @@
 #![allow(dead_code)]
 
 use grunt::grpc_phone::GrpcPhone;
-use grunt::phone::Phone;
+use grunt::phone::{Phone, Protocol};
 
 /// Minimal CBOR reader for the shapes CTAP2 uses here.
 ///
@@ -145,7 +145,7 @@ pub fn connect(endpoint: &str) -> GrpcPhone {
 
 /// Run one transaction, exiting with a clear message on a transport failure.
 pub fn transact(phone: &mut GrpcPhone, id: u64, req: &[u8]) -> Vec<u8> {
-    match phone.transact(id, req) {
+    match phone.transact(id, Protocol::Ctap2, req) {
         Ok(r) => r,
         Err(e) => {
             eprintln!("transport error: {e}");

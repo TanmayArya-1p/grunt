@@ -24,6 +24,7 @@ use std::net::SocketAddr;
 
 use grunt::pb::grunt_transport_server::{GruntTransport, GruntTransportServer};
 use grunt::pb::{Frame, FrameType};
+use grunt::phone::Protocol;
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::{ReceiverStream, TcpListenerStream};
 use tokio_stream::StreamExt;
@@ -118,6 +119,9 @@ impl GruntTransport for MockPhone {
                     transaction_id: tid,
                     r#type: FrameType::Msg as i32,
                     payload: response,
+                    // The mock answers CTAP2 only; it does not inspect the
+                    // inbound protocol tag.
+                    protocol: Protocol::Ctap2.as_wire(),
                 }))
                 .await;
         });

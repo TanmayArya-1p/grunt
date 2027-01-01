@@ -35,6 +35,7 @@ use tonic::{Request, Response, Status, Streaming};
 
 use crate::pb::grunt_transport_server::{GruntTransport, GruntTransportServer};
 use crate::pb::{Frame, FrameType as Type};
+use crate::phone::Protocol;
 
 // ---------------------------------------------------------------------------
 // Scripting types
@@ -220,6 +221,9 @@ impl Call {
             transaction_id: self.transaction_id.clone(),
             r#type: ty as i32,
             payload,
+            // The test double is a CTAP2 authenticator; the server does not
+            // inspect the field on the way out.
+            protocol: Protocol::Ctap2.as_wire(),
         }
     }
 }
@@ -430,7 +434,9 @@ mod tests {
         ]));
 
         let mut phone = GrpcPhone::new(server.endpoint()).expect("client builds");
-        let response = phone.transact(CID, &[0x04]).expect("transact succeeds");
+        let response = phone
+            .transact(CID, Protocol::Ctap2, &[0x04])
+            .expect("transact succeeds");
 
         assert_eq!(response, b"hello, world");
     }
@@ -445,7 +451,9 @@ mod tests {
         let recorder = server.recorder();
 
         let mut phone = GrpcPhone::new(server.endpoint()).expect("client builds");
-        let _ = phone.transact(CID, &request).expect("transact succeeds");
+        let _ = phone
+            .transact(CID, Protocol::Ctap2, &request)
+            .expect("transact succeeds");
 
         let frames = recorder.frames();
         assert_eq!(
@@ -481,7 +489,7 @@ mod tests {
 
         let mut phone = GrpcPhone::new(server.endpoint()).expect("client builds");
         let response = phone
-            .transact(CID, &[0x04])
+            .transact(CID, Protocol::Ctap2, &[0x04])
             .expect("transact succeeds despite keepalives");
 
         assert_eq!(response, b"kept-alive");
@@ -499,7 +507,7 @@ mod tests {
         let mut phone = GrpcPhone::with_timeout(server.endpoint(), Duration::from_millis(200))
             .expect("client builds");
 
-        match phone.transact(CID, &[0x04]) {
+        match phone.transact(CID, Protocol::Ctap2, &[0x04]) {
             Err(PhoneError::Timeout) => {}
             other => panic!("expected Timeout, got {other:?}"),
         }
@@ -515,7 +523,7 @@ mod tests {
         let mut phone = GrpcPhone::new(server.endpoint()).expect("client builds");
         phone.cancel(CID);
 
-        match phone.transact(CID, &[0x04]) {
+        match phone.transact(CID, Protocol::Ctap2, &[0x04]) {
             Err(PhoneError::Denied) => {}
             other => panic!("expected Denied after cancel, got {other:?}"),
         }
@@ -528,7 +536,9 @@ mod tests {
         let server = TestServer::start(scripted(vec![]));
 
         let mut phone = GrpcPhone::new(server.endpoint()).expect("client builds");
-        let response = phone.transact(CID, &[0x04]).expect("empty response is ok");
+        let response = phone
+            .transact(CID, Protocol::Ctap2, &[0x04])
+            .expect("empty response is ok");
         assert!(response.is_empty());
     }
 
@@ -539,7 +549,7 @@ mod tests {
         let server = TestServer::start(failing(tonic::Code::Unavailable, "phone down"));
 
         let mut phone = GrpcPhone::new(server.endpoint()).expect("client builds");
-        match phone.transact(CID, &[0x04]) {
+        match phone.transact(CID, Protocol::Ctap2, &[0x04]) {
             Err(PhoneError::Unreachable(_)) => {}
             other => panic!("expected Unreachable, got {other:?}"),
         }
@@ -551,7 +561,7 @@ mod tests {
         let server = TestServer::start(scripted(vec![Reply::Cancel]));
 
         let mut phone = GrpcPhone::new(server.endpoint()).expect("client builds");
-        match phone.transact(CID, &[0x04]) {
+        match phone.transact(CID, Protocol::Ctap2, &[0x04]) {
             Err(PhoneError::Denied) => {}
             other => panic!("expected Denied, got {other:?}"),
         }

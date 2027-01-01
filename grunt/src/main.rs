@@ -16,7 +16,7 @@ use std::process;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
-use grunt::phone::{Phone, StubPhone};
+use grunt::phone::{Phone, Protocol, StubPhone};
 use grunt::{DEVICE_NAME, PRODUCT_ID, VENDOR_ID};
 
 use soft_fido2_transport::ctaphid::Cmd;

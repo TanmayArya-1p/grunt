@@ -405,7 +405,7 @@ mod tests {
         // Port 1 has nothing listening, so a real dial would be Unreachable.
         // Denied proves the cancellation short-circuit ran first.
         assert!(matches!(
-            phone.transact(7, &[0x04]),
+            phone.transact(7, Protocol::Ctap2, &[0x04]),
             Err(PhoneError::Denied)
         ));
     }
@@ -416,11 +416,11 @@ mod tests {
         phone.cancel(7);
         // A different id is unaffected: it gets as far as the (dead) network.
         assert!(matches!(
-            phone.transact(8, &[0x04]),
+            phone.transact(8, Protocol::Ctap2, &[0x04]),
             Err(PhoneError::Unreachable(_)) | Err(PhoneError::Timeout)
         ));
         assert!(matches!(
-            phone.transact(7, &[0x04]),
+            phone.transact(7, Protocol::Ctap2, &[0x04]),
             Err(PhoneError::Denied)
         ));
     }
@@ -431,7 +431,7 @@ mod tests {
         phone.cancel(7);
         phone.cancel(7);
         assert!(matches!(
-            phone.transact(7, &[0x04]),
+            phone.transact(7, Protocol::Ctap2, &[0x04]),
             Err(PhoneError::Denied)
         ));
     }
@@ -439,7 +439,7 @@ mod tests {
     #[test]
     fn an_unreachable_phone_is_not_a_panic() {
         let mut phone = offline_phone();
-        match phone.transact(1, &[0x04]) {
+        match phone.transact(1, Protocol::Ctap2, &[0x04]) {
             Err(PhoneError::Unreachable(_)) | Err(PhoneError::Timeout) => {}
             other => panic!("expected Unreachable or Timeout, got {other:?}"),
         }
@@ -456,7 +456,7 @@ mod tests {
     #[test]
     fn request_frame_carries_the_whole_payload_in_one_frame() {
         let cbor = [0x04, 0xAA, 0xBB];
-        let frame = GrpcPhone::request_frame(9, &cbor);
+        let frame = GrpcPhone::request_frame(9, Protocol::Ctap2, &cbor);
         assert_eq!(frame.r#type, FrameType::Msg as i32);
         assert_eq!(frame.transaction_id, 9u64.to_be_bytes().to_vec());
         assert_eq!(frame.payload, cbor.to_vec());
@@ -496,6 +496,7 @@ mod tests {
             transaction_id: vec![0u8; 8],
             r#type: FrameType::Keepalive as i32,
             payload: Vec::new(),
+            protocol: Protocol::Ctap2.as_wire(),
         };
         assert!(matches!(frame_type(&frame).unwrap(), FrameType::Keepalive));
 

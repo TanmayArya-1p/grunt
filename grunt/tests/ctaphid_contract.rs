@@ -132,3 +132,61 @@ fn cbor_and_msg_are_distinct_commands() {
     assert_eq!(Cmd::Msg as u8, 0x03);
     assert_ne!(Cmd::Cbor as u8, Cmd::Msg as u8);
 }
+
+// ---------------------------------------------------------------------------
+// Protocol tagging
+//
+// grunt used to collapse CTAPHID CBOR (0x10, CTAP2) and MSG (0x03, CTAP1/U2F)
+// into one opaque blob. The two are not interchangeable, so it now says which
+// is which and the phone refuses CTAP1 cleanly. These pin that.
+// ---------------------------------------------------------------------------
+
+use grunt::phone::{Phone, Protocol, StubPhone};
+
+/// The U2F status word for "instruction not supported", big-endian.
+const SW_INS_NOT_SUPPORTED: [u8; 2] = [0x6d, 0x00];
+
+#[test]
+fn ctap2_requests_are_tagged_as_ctap2() {
+    assert_eq!(Protocol::Ctap2.as_wire(), 1);
+}
+
+#[test]
+fn ctap1_requests_are_tagged_as_ctap1() {
+    assert_eq!(Protocol::Ctap1.as_wire(), 2);
+}
+
+#[test]
+fn unspecified_is_never_a_protocol() {
+    // 0 means unset in the proto, and must not be reachable from the Rust side.
+    // A peer that omits the field has to be an error rather than a guess: the
+    // two framings are not interchangeable.
+    assert_ne!(Protocol::Ctap2.as_wire(), 0);
+    assert_ne!(Protocol::Ctap1.as_wire(), 0);
+}
+
+#[test]
+fn ctap1_is_refused_with_a_u2f_status_word_not_a_ctap2_error() {
+    // This is the whole point of the tag. A client that sends a U2F APDU gets
+    // 0x6D00, which is what U2F defines for an unsupported instruction, rather
+    // than two bytes of CTAP2 status that it would misread.
+    let mut phone = StubPhone::new();
+    let response = phone
+        .transact(1, Protocol::Ctap1, &[0x00, 0x01, 0x00, 0x00])
+        .expect("a refusal is a response, not a transport error");
+
+    assert_eq!(
+        response, SW_INS_NOT_SUPPORTED,
+        "CTAP1 must be refused with SW_INS_NOT_SUPPORTED (0x6D00)"
+    );
+}
+
+#[test]
+fn ctap2_get_info_still_succeeds() {
+    // The refusal must not have swallowed the working path.
+    let mut phone = StubPhone::new();
+    let response = phone
+        .transact(1, Protocol::Ctap2, &[0x04])
+        .expect("getInfo must succeed");
+    assert_eq!(response[0], 0x00, "CTAP2 status success");
+}
