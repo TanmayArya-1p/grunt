@@ -1,4 +1,4 @@
-# grunt — session state
+# grunt, session state
 
 > **Archived working notes.** This was the session handoff while the project was
 > being built, and it is kept for the record rather than as a guide. It claims
@@ -70,8 +70,8 @@ below).
 
 ### Chrome-acceptance verified at the wire level (fixed build)
 
-A full simulated Chrome sequence — INIT, `getInfo`, then a fragmented
-101-byte `makeCredential` — against the live daemon:
+A full simulated Chrome sequence: INIT, `getInfo`, then a fragmented
+101-byte `makeCredential`, against the live daemon:
 
 ```
 Step 1  CTAPHID_INIT      -> CID 0x00000002, caps 0x04 (CBOR)
@@ -103,7 +103,7 @@ test, and re-verified on the wire. The failure cascade it caused in the log
 (`The device only supports the U2F protocol`, `Ignoring status 1`) was a
 symptom of the same thing, not separate bugs.
 
-### `fido2-token -I` prints `caps: 0x00 (nowink, nocbor, msg)` — this is NOT a bug
+### `fido2-token -I` prints `caps: 0x00 (nowink, nocbor, msg)`, this is NOT a bug
 
 Chased this to the bottom, because it looks alarming. It is **libfido2
 behaviour on any plain HID token**, including a real YubiKey.
@@ -125,7 +125,7 @@ Do not "fix" this. It is a red herring, and it cost an hour to prove.
 (`Failed to open the device 'uhid': Invalid`) came from a bad
 `udevadm trigger --name-match=uhid`, and fixing it revealed the real problem:
 **the `uhid` module was never loaded.** An earlier note in this file claimed
-"`modprobe uhid` is not needed" — that was wrong. Verified facts:
+"`modprobe uhid` is not needed", that was wrong. Verified facts:
 
 - `uhid` is a **loadable module** (`/lib/modules/7.0.0-56-generic/kernel/
   drivers/hid/uhid.ko.zst`), not in `modules.builtin`.
@@ -142,7 +142,7 @@ of assuming success.
 `/dev/uhid`.** A device node alone proves nothing.
 
 
-## The central risk is RESOLVED — Chrome does see `uhid` devices on Linux
+## The central risk is RESOLVED: Chrome does see `uhid` devices on Linux
 
 The previous session's number-one worry was wrong, and it was cheap to settle.
 Read the details in `INTERFACES.md`. The short version:
@@ -162,7 +162,7 @@ So the make-or-break test is now just worth *running*, not worth *fearing*.
 ## Latent bug found and fixed: the udev rule never matched
 
 The old rule matched `ATTRS{idVendor}=="1209"`. **That never matches a `uhid`
-device**, because `uhid` devices live under `/sys/devices/virtual/` — they are
+device**, because `uhid` devices live under `/sys/devices/virtual/`, they are
 not USB devices, so the USB attribute walk finds nothing and the rule silently
 does nothing. The rule is now `udev/90-grunt.rules`:
 
@@ -196,7 +196,7 @@ phone-passkey/
     └── src/{main.rs,lib.rs,phone.rs}
 ```
 
-`src/hid.rs` and `src/uhid.rs` were **deleted** — `soft-fido2-transport`
+`src/hid.rs` and `src/uhid.rs` were **deleted**, `soft-fido2-transport`
 replaces them.
 
 ## Library decision: settled, adopted
@@ -305,7 +305,7 @@ and the tailnet carries it; the laptop reaches it over IPv6 with no relay.
 finding. `primaryCpuAbi=arm64-v8a`. The TEE-backed path in `StrongBoxKeys` is
 the one that will actually run.
 
-## Step 4 (phone app) — APK builds, 87 tests pass under Gradle
+## Step 4 (phone app): APK builds, 87 tests pass under Gradle
 
 **The toolchain is set up and the app builds.** No sudo was needed:
 
@@ -400,7 +400,7 @@ read it back. `Ctap2Core.ECDSA_COSE_PUBLIC_KEY_PLACEHOLDER` is a stand-in that
 ## Current work: the gRPC binding and real attestation (2027-01-01)
 
 Two pieces, dispatched in parallel against frozen interfaces in
-`INTERFACES.md` → "The gRPC binding — FROZEN 2027-01-01":
+`INTERFACES.md` → "The gRPC binding, FROZEN 2027-01-01":
 
 - **A**: rewrite `GruntTransportService.kt` to extend
   `GruntTransportProtoGrpcKt.GruntTransportCoroutineImplBase`, with keepalives,
@@ -433,7 +433,7 @@ grunt: registering virtual FIDO HID device "grunt" (vid=0x1209 pid=0xf1d0)
 It constructs the client and only stops at `/dev/uhid`, which needs sudo. So
 once the phone serves, the two ends are one command apart.
 
-## Step 4 (phone app) — earlier notes
+## Step 4 (phone app), earlier notes
 
 The CTAP2 core is **Kotlin on the phone** (decided). The Android-free half is
 **compiled and tested for real** with a standalone Kotlin compiler; the Android
@@ -462,9 +462,9 @@ machine. JDK 25 is the default on PATH and does not work.
 1. **`Map.sortedEntries` did not compile at all.** `compareBy` with a
    `List<Byte>` selector fails: `List` is not `Comparable`. Worse, Kotlin's
    `Byte` is *signed*, so even a working byte comparison would have sorted
-   `0x80` before `0x00` — a non-canonical order Chrome rejects. Replaced with an
+   `0x80` before `0x00`: a non-canonical order Chrome rejects. Replaced with an
    explicit `IntArray` comparison on `0..255`.
-2. **`readBytes(arg)` type errors** — `arg` is `Long`, the parameter `Int`.
+2. **`readBytes(arg)` type errors**, `arg` is `Long`, the parameter `Int`.
 3. **`CredentialKeys` depended on `StrongBoxKeys`**, which imports Android, so
    the interface could not compile off-device. Moved `CredentialKey`,
    `KeyBacking` and `NoSecureHardwareException` into `CredentialKeys.kt` as
@@ -473,7 +473,7 @@ machine. JDK 25 is the default on PATH and does not work.
 ### And it found four wrong test expectations of mine
 
 `Text("IDO")` is `0x63` (3 bytes, not 4). `NInt(Long.MIN_VALUE)` is
-`3b7fffffff...` — there is no overflow, because `-1 - (-2^63)` is `2^63-1`.
+`3b7fffffff...`: there is no overflow, because `-1 - (-2^63)` is `2^63-1`.
 The status `0x2B` encodes as **two bytes** (`0x18 0x2B`) since 43 ≥ 24. And
 `getInfo` has **four** keys, not three, because `maxMsgSize` was added.
 
@@ -516,10 +516,10 @@ gruntd/
 ├── app/build.gradle.kts      # fixed: proto srcDir was wrong, test wiring added
 └── app/src/
     ├── main/kotlin/dev/grunt/gruntd/
-    │   ├── Cbor.kt                # canonical CBOR — COMPILES, TESTED
-    │   ├── Ctap2Core.kt           # dispatch + getInfo — COMPILES, TESTED
-    │   ├── CredentialKeys.kt      # interface — COMPILES
-    │   ├── ApprovalGate.kt        # the R2 choke point — COMPILES
+    │   ├── Cbor.kt                # canonical CBOR, COMPILES, TESTED
+    │   ├── Ctap2Core.kt           # dispatch + getInfo, COMPILES, TESTED
+    │   ├── CredentialKeys.kt      # interface, COMPILES
+    │   ├── ApprovalGate.kt        # the R2 choke point, COMPILES
     │   ├── StrongBoxKeys.kt       # Keystore; NOT compiled (needs Android)
     │   ├── GruntTransportService.kt  # gRPC framing; NOT compiled
     │   └── MainActivity.kt        # NOT compiled
@@ -528,13 +528,13 @@ gruntd/
         └── Ctap2CoreTest.kt       # 11 Gradle/JUnit tests
 ```
 
-### Still not verified — do not claim otherwise
+### Still not verified, do not claim otherwise
 
 - `StrongBoxKeys.kt` has never run against a real Keystore.
 - No APK exists; the Gradle files have never been resolved.
 - `GruntTransportService` has no gRPC binding (needs generated stubs).
 
-### Credential storage — encrypted file, DECIDED and BUILT
+### Credential storage, encrypted file, DECIDED and BUILT
 
 The user chose encrypted file storage over Room. Implemented and tested:
 
@@ -591,7 +591,7 @@ Coverage added this round: request parsing happy paths and every malformed case
 (short `clientDataHash`, empty `rpId`, non-map body, missing algorithm list,
 null receiver); option defaults (absent `rk`/`uv` are false for makeCredential
 but **true** for getAssertion's `uv`/`up`, per spec); authenticator data layout
-offsets; sign count big-endianness; and the approval invariants — a denied gate
+offsets; sign count big-endianness; and the approval invariants, a denied gate
 blocks both commands and **a gate that throws is treated as denial, never as
 consent**.
 
@@ -616,7 +616,7 @@ found by actually running Gradle rather than reading it:
 1. Root `build.gradle.kts` applied `kotlin.plugin.compose` at 1.9.24, but that
    plugin only exists from Kotlin 2.0. Bumped to 2.0.21.
 2. `app/build.gradle.kts` had `proto.srcDir("../proto")`, which resolves to
-   `gruntd/proto` — wrong. The shared contract is at the repo root: `../../proto`.
+   `gruntd/proto`: wrong. The shared contract is at the repo root: `../../proto`.
 3. No unit-test wiring, and `androidx.biometric` was pinned at 1.1.0, which
    lacks the modern per-use auth helpers.
 
@@ -657,12 +657,12 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## Things earlier sessions got wrong (do not repeat)
 
-1. "The FIDO HID layer must be hand-written." Wrong — `soft-fido2-transport`.
-2. "`chirpy` is not in the design library." Wrong — it is the tenth style.
-3. "Tailscale is missing." Wrong — `/usr/bin/tailscale`.
+1. "The FIDO HID layer must be hand-written." Wrong, `soft-fido2-transport`.
+2. "`chirpy` is not in the design library." Wrong, it is the tenth style.
+3. "Tailscale is missing." Wrong, `/usr/bin/tailscale`.
 4. **"Chrome does not enumerate uhid devices for WebAuthn."** Wrong, and it was
    the top-priority risk. See above.
-5. "`ATTRS{idVendor}` will match the virtual device." Wrong — use `KERNELS`.
+5. "`ATTRS{idVendor}` will match the virtual device." Wrong, use `KERNELS`.
 6. **"The phone has StrongBox."** Never checked until a device was connected.
    It does not. Every session until now wrote `setIsStrongBoxBacked(true)` as
    if it were a fact. **Probe the hardware before designing for it.**
@@ -681,7 +681,7 @@ proximity.
 The agent browser toolset refuses credential ceremonies by design:
 
 ```
-browser.sign_in_required — 127.0.0.1 asked for a passkey or security key
+browser.sign_in_required: 127.0.0.1 asked for a passkey or security key
 (WebAuthn). The desktop browser refused it at once with NotAllowedError:
 agent tools cannot complete a passkey or security-key sign-in.
 ```
@@ -708,7 +708,7 @@ proven and does not redo it.
 2. ~~`sudo apt-get install -y libfido2-dev libfido2-1 fido2-tools`.~~ **Done.**
 3. ~~Confirm `/dev/hidrawN`, `HID_ID`, `ID_FIDO_TOKEN`, `fido2-token -L`.~~
    **Done**, see the evidence block above.
-4. ~~Browser check.~~ **Done — Chrome reached the device.** See the evidence
+4. ~~Browser check.~~ **Done: Chrome reached the device.** See the evidence
    block above. The `getInfo` canonical-CBOR bug it found is fixed and
    re-verified. Optionally re-run for a clean end-to-end confirmation:
    `probe/webauthn-probe.html`, served with
@@ -716,13 +716,13 @@ proven and does not redo it.
    pass `getInfo` and stop at `makeCredential`.
 5. ~~Wire `GrpcPhone`.~~ **Done.** `grunt/src/grpc_phone.rs` implements `Phone`
    over `tonic`; `main.rs` selects it with `GRUNT_PHONE_ENDPOINT`. Verified
-   over a real socket — see "Step 3" below.
+   over a real socket, see "Step 3" below.
 6. **Next: stand up `gruntd` on the phone.** The laptop side of step 3 is
    complete; the phone side is still Kotlin stubs (`gruntd/`). That is the next
    real work, and it needs a phone or an Android toolchain.
 7. Then answer the four open questions and build the Chirpy Compose theme.
 
-## Step 3 (gRPC transport) — what was built and how it was proven
+## Step 3 (gRPC transport): what was built and how it was proven
 
 `grunt` now speaks CTAP2 to a phone over gRPC, or to `StubPhone` with no phone.
 

@@ -401,7 +401,7 @@ decides whether the key can be bound to hardware at all.
 | --- | --- | --- | --- | --- |
 | **Fingerprint** | Fingerprint | The secure hardware | Yes | No |
 | **Shake twice** | Double shake | The app | No | Yes |
-| **None** | — | Nothing | No | Yes |
+| **None** |: | Nothing | No | Yes |
 
 They cannot be mixed. A key created with `setUserAuthenticationRequired(true)`
 refuses to sign without a fingerprint authorisation, and only Fingerprint mode
@@ -443,8 +443,8 @@ Two programs, two licences, and the split is forced by one dependency:
 
 | Component | Licence |
 | --- | --- |
-| `gruntd/` — the Android app | MIT |
-| `grunt/` — the laptop daemon | AGPL-3.0 |
+| `gruntd/`, the Android app | MIT |
+| `grunt/`, the laptop daemon | AGPL-3.0 |
 
 The app is MIT because it has no copyleft dependency: its whole tree is AndroidX
 and gRPC, all Apache-2.0.

@@ -48,7 +48,7 @@ data class StoredCredential(
 }
 
 /**
- * In-memory credential store. **Not persistent** — everything is lost when the
+ * In-memory credential store. **Not persistent**, everything is lost when the
  * process dies.
  *
  * For tests and for bringing the CTAP2 core up. Not for shipping: a passkey that

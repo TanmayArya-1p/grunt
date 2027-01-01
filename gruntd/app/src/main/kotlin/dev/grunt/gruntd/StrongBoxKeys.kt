@@ -21,7 +21,7 @@ import java.security.interfaces.ECPublicKey
  * ## StrongBox is a preference, not a requirement
  *
  * The original design required StrongBox (`setIsStrongBoxBacked(true)`). The
- * phone this is being built for — a OnePlus CPH2717 — **has no StrongBox**, only
+ * phone this is being built for , a OnePlus CPH2717 , **has no StrongBox**, only
  * a TEE-backed keystore. Forcing the flag would make the app fail on its only
  * target device.
  *
@@ -188,7 +188,7 @@ class StrongBoxKeys(
      * public key object and its affine coordinates, which is all the RP needs.
      *
      * P-256 coordinates are field elements of exactly 256 bits, but the JCE
-     * returns them as `BigInteger`, which carries no fixed width — a coordinate
+     * returns them as `BigInteger`, which carries no fixed width, a coordinate
      * that happens to start with a zero byte comes back shorter. `CoseKey`
      * left-pads to 32 bytes, which is why this passes the raw `toByteArray()`
      * form rather than padding here.
@@ -265,7 +265,7 @@ class StrongBoxKeys(
         const val FEATURE_STRONGBOX = "android.hardware.strongbox_keystore"
     }
 
-    // NOTE — what used to be the "~16 key ceiling" worry.
+    // NOTE, what used to be the "~16 key ceiling" worry.
     //
     // Earlier sessions worried that StrongBox allows only ~16 concurrent keys,
     // and proposed deriving per-credential keys from one StrongBox master key

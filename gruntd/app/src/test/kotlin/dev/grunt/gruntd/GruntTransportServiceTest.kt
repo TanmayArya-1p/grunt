@@ -20,7 +20,7 @@ import org.junit.Test
  * Tests for [GruntTransportService], the gRPC binding.
  *
  * These are plain-JVM tests. The generated gRPC base class is a normal class, so
- * `transact` can be driven directly by collecting its `Flow` — no channel, no
+ * `transact` can be driven directly by collecting its `Flow`, no channel, no
  * network, no server. `runTest`'s virtual clock drives the keepalive timer, so a
  * "slow" core costs no wall-clock time.
  *

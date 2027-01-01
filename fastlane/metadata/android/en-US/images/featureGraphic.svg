@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="500" viewBox="0 0 1024 500" role="img" aria-label="grunt — a passkey in your phone's trusted hardware">
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="500" viewBox="0 0 1024 500" role="img" aria-label="grunt, a passkey in your phone's trusted hardware">
   <!--
     F-Droid feature graphic, 1024x500. Type-led and minimal, on white.
 
@@ -11,8 +11,8 @@
     STYLE
     ---------------------------------------------------------------------------
     The app is Chirpy (dark). Chirpy has no light scheme, so rather than hand-mix
-    a white version of a dark palette — which is how a design system quietly
-    stops being one — this uses `quiet` from the same library
+    a white version of a dark palette, which is how a design system quietly
+    stops being one, this uses `quiet` from the same library
     (~/designs/quiet/tokens.css): light mode, one electric blue, same calm
     single-accent character. Values below are that style's tokens verbatim.
 

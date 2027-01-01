@@ -1,4 +1,4 @@
-//! grunt — register a virtual FIDO2 HID device and relay CTAP2 to the phone.
+//! grunt: register a virtual FIDO2 HID device and relay CTAP2 to the phone.
 //!
 //! Replaces the original hand-rolled `/dev/uhid` + report-descriptor code:
 //! `soft-fido2-transport` already implements the UHID device and the CTAPHID
@@ -112,7 +112,7 @@ enum Invocation {
 }
 
 const HELP: &str = "\
-grunt — a virtual FIDO2 security key that relays to your phone
+grunt: a virtual FIDO2 security key that relays to your phone
 
 Usage:
   grunt [options]
@@ -229,7 +229,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     match grpc {
         Some(phone) => serve(device, phone),
         None => {
-            println!("grunt: phone side is a stub for now — only getInfo is answered");
+            println!("grunt: phone side is a stub for now; only getInfo is answered");
             serve(device, StubPhone::new())
         }
     }

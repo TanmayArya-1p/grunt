@@ -1,4 +1,4 @@
-// grunt.proto — transport contract between the laptop-side virtual FIDO2 HID
+// grunt.proto: transport contract between the laptop-side virtual FIDO2 HID
 // device (`grunt`) and the phone-side authenticator (`gruntd`).
 //
 // Design invariant: the laptop is a dumb wire. It relays raw CTAP2 CBOR bytes

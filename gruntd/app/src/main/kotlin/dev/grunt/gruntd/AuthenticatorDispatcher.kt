@@ -16,7 +16,7 @@ package dev.grunt.gruntd
  *
  * But "not needed" and "not handled" are different, and the difference is
  * visible to the user. A client that does send a U2F APDU gets
- * [U2F_SW_INS_NOT_SUPPORTED] — the status word U2F defines for exactly this —
+ * [U2F_SW_INS_NOT_SUPPORTED] , the status word U2F defines for exactly this ,
  * rather than two bytes of CTAP2 status that it would misread as something
  * meaningful. An explicit refusal is a better failure than a wrong parse.
  *

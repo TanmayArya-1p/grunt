@@ -418,7 +418,7 @@ setup_sudo() {
   # NOTE on `set -e`: this function is only ever called as `setup_sudo || warn`,
   # which disables `set -e` for its whole body. So a failing `sudo` here returns
   # non-zero and reports, rather than aborting the install. That is intended, but
-  # it means failures inside must be checked explicitly — there is no automatic
+  # it means failures inside must be checked explicitly, there is no automatic
   # trap door.
 
   if ! command -v pamu2fcfg >/dev/null 2>&1; then

@@ -249,7 +249,7 @@ class Ctap2Core(
     /**
      * Run the approval gate.
      *
-     * Any failure — an exception, an interrupt, a broken gate — is a denial.
+     * Any failure , an exception, an interrupt, a broken gate , is a denial.
      * There must be no path where a gate failure is mistaken for consent.
      */
     private fun awaitApproval(rpId: String, origin: String): Boolean {

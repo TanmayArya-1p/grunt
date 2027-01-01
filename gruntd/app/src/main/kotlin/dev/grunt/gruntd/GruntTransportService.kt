@@ -68,7 +68,7 @@ class GruntTransportService(
      * The inbound flow is consumed to completion first: the request is fully
      * reassembled before the CTAP2 command is dispatched. That is safe because
      * the laptop half-closes its send side after its `MSG` frames, and it is
-     * what makes `CANCEL` deterministic — a `CANCEL` arriving before the
+     * what makes `CANCEL` deterministic, a `CANCEL` arriving before the
      * request is complete aborts without ever running the core.
      */
     override fun transact(requests: Flow<Frame>): Flow<Frame> = channelFlow {
@@ -125,7 +125,7 @@ class GruntTransportService(
         //
         // `channelFlow` rather than `flow`: the emitter is a child coroutine, and
         // emitting from a child is exactly what a plain `flow` builder forbids.
-        // A channel is the honest model here — the phone produces frames at its
+        // A channel is the honest model here, the phone produces frames at its
         // own pace while the core is busy.
         val response = coroutineScope {
             val keepalives: Job = launch {

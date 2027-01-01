@@ -16,4 +16,4 @@ deploys it. The page lives here as a source artefact and is served however the
 project decides to serve it.
 
 If you are adding a deployment workflow, that is a decision for the maintainer
-rather than a missing piece — ask before adding one.
+rather than a missing piece, ask before adding one.

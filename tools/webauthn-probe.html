@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>grunt — WebAuthn device probe</title>
+<title>grunt: WebAuthn device probe</title>
 <style>
   :root { color-scheme: dark; }
   body { font: 14px/1.5 ui-monospace, monospace; background: #1b1b1e; color: #ccc; margin: 0; padding: 24px; }
@@ -16,7 +16,7 @@
 </style>
 </head>
 <body>
-<h1>grunt — WebAuthn device probe</h1>
+<h1>grunt: WebAuthn device probe</h1>
 <p class="dim">Local probe page. Runs a real <code>navigator.credentials.create()</code>
 against the virtual FIDO device and reports exactly how far the flow gets.</p>
 
@@ -77,7 +77,7 @@ document.getElementById("run").onclick = async () => {
 
   window.__grunt.stage = "create";
   try {
-    log("dim", "calling navigator.credentials.create(...) — this is where the device must be reached");
+    log("dim", "calling navigator.credentials.create(...); this is where the device must be reached");
     const cred = await navigator.credentials.create({ publicKey });
     window.__grunt.result = {
       id: cred.id,
@@ -88,7 +88,7 @@ document.getElementById("run").onclick = async () => {
         ? cred.response.attestationObject.byteLength : null,
     };
     window.__grunt.stage = "done";
-    log("ok", "SUCCESS — credential created:", window.__grunt.result);
+    log("ok", "SUCCESS, credential created:", window.__grunt.result);
   } catch (e) {
     window.__grunt.error = { name: e.name, message: e.message };
     window.__grunt.stage = "failed";

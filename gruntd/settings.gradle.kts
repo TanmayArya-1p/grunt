@@ -1,4 +1,4 @@
-// gruntd — phone-side WebAuthn authenticator.
+// gruntd: phone-side WebAuthn authenticator.
 // Placeholder version catalogue, resolved from the settings repositories below.
 pluginManagement {
     repositories {

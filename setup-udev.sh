@@ -26,7 +26,7 @@ while [[ $# -gt 0 ]]; do
     --check) CHECK_ONLY=true; shift ;;
     -h|--help)
       cat <<'USAGE'
-setup-udev.sh — grant /dev/uhid access so grunt can present a virtual FIDO2 device
+setup-udev.sh: grant /dev/uhid access so grunt can present a virtual FIDO2 device
 
 Usage:
   sudo ./setup-udev.sh              install the rule for the invoking user
@@ -147,7 +147,7 @@ group="$(stat -c '%G' /dev/uhid)"
 mode="$(stat -c '%a' /dev/uhid)"
 
 if [[ "$group" == "uhid" && "$mode" == "660" ]]; then
-  green "/dev/uhid is group=uhid mode=$mode — the rule applied."
+  green "/dev/uhid is group=uhid mode=$mode, so the rule applied."
 else
   red "/dev/uhid is group=$group mode=$mode; expected group=uhid mode=660"
   dim "  the rule did not apply. Check: udevadm info /dev/uhid"

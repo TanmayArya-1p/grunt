@@ -16,7 +16,7 @@ package dev.grunt.gruntd
  *
  * [Ctap2Core.handle] runs on the CTAPHID dispatch path, which is synchronous:
  * one request in, one response out, no coroutine context. A `suspend` gate would
- * force the whole CTAP2 core to be a coroutine, which buys nothing here — the
+ * force the whole CTAP2 core to be a coroutine, which buys nothing here, the
  * caller has to block for the answer either way.
  *
  * An implementation that needs coroutines (the biometric prompt is one) should

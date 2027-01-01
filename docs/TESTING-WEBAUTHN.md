@@ -78,7 +78,7 @@ does not filter on transport.
 
 Watch what Chrome is doing:
 
-- `chrome://device-log` — shows the device being detected and CTAP2 traffic.
+- `chrome://device-log`: shows the device being detected and CTAP2 traffic.
   Add `?types=FIDO` to filter out Bluetooth noise.
 
 Then a real ceremony. `tools/webauthn-probe.html` in this repo is set up for it:
@@ -132,18 +132,18 @@ valid assertion.
 
 ## Troubleshooting
 
-**`connection refused (is grunt running?)`** — the phone is not listening, or
+**`connection refused (is grunt running?)`**, the phone is not listening, or
 you are pointing at the wrong address. The Devices screen shows the right one.
 
 **The phone never signs.** Check the mode. On Fingerprint with no fingerprint
 enrolled there is nothing to prompt with; Settings offers a way to enrol.
 
-**`KEY_USER_NOT_AUTHENTICATED`** — a credential key was created while the mode
+**`KEY_USER_NOT_AUTHENTICATED`**: a credential key was created while the mode
 was Fingerprint, so it demands a biometric token, and the current mode cannot
 produce one. The modes and the key policy must match; see `ApprovalMode`. Wipe
 the app's data to get fresh keys.
 
-**Nothing in `chrome://device-log`** — check `/dev/hidraw1` exists and has
+**Nothing in `chrome://device-log`**, check `/dev/hidraw1` exists and has
 `ID_FIDO_TOKEN=1`:
 
 ```sh

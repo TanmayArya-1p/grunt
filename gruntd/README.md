@@ -1,4 +1,4 @@
-# gruntd — the phone-side authenticator
+# gruntd, the phone-side authenticator
 
 The Android app that holds the keys and asks for approval. Speaks CTAP2 to
 `grunt` on the laptop over gRPC (see `../proto/grunt.proto`).

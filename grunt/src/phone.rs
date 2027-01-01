@@ -90,7 +90,7 @@ impl std::error::Error for PhoneError {}
 ///
 /// It understands exactly one command: `authenticatorGetInfo` (CTAP2 command
 /// byte `0x04`), answered with a canned but structurally valid response. Every
-/// other command fails closed. It is a test double, not an authenticator — do
+/// other command fails closed. It is a test double, not an authenticator, do
 /// not point a browser at it and expect a credential.
 pub struct StubPhone {
     cancelled: Mutex<Vec<u64>>,
@@ -116,14 +116,14 @@ const CTAP_GET_INFO: u8 = 0x04;
 /// A minimal `authenticatorGetInfo` response: a CBOR map with `aaguid`,
 /// `options` and `versions`, which is the shape every client expects.
 ///
-/// Encoded by hand because grunt must not grow a CBOR dependency — it does not
+/// Encoded by hand because grunt must not grow a CBOR dependency, it does not
 /// parse CBOR in production, only this stub does, and only to say hello.
 ///
 /// Keys are in **canonical CTAP2 order**: by encoded key length first, then
 /// byte-wise lexical. Chrome enforces this and drops the whole response with
 /// "Map keys must be strictly monotonically increasing based on byte length and
 /// then by byte-wise lexical order" if it is wrong. Hence aaguid(6), options(7),
-/// versions(8) — *not* the order the fields are usually written in.
+/// versions(8): *not* the order the fields are usually written in.
 ///
 /// aaguid here is deliberately all-zero: it is the "unset" value, not an
 /// invented vendor identity.

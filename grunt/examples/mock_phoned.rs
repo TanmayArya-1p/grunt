@@ -2,7 +2,7 @@
 //!
 //! Serves `GruntTransport.Transact` on a local port and answers
 //! `authenticatorGetInfo` with a canned canonical-CBOR response, so the whole
-//! daemon path — `grunt` binary, CTAPHID, gRPC — can be exercised with no
+//! daemon path , `grunt` binary, CTAPHID, gRPC , can be exercised with no
 //! phone, no tailnet and no mTLS.
 //!
 //! It is a test fixture, not an authenticator. It holds no keys and signs

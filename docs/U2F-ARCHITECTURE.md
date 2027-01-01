@@ -1,6 +1,6 @@
 # Architecture: U2F support and sudo authentication
 
-Status: **built, except the PAM configuration** — see "What was built" below.
+Status: **built, except the PAM configuration**, see "What was built" below.
 
 ## What was built
 
@@ -71,7 +71,7 @@ is currently wrong.
 
 | Originally planned | Actually needed |
 | --- | --- |
-| `Ctap1Core` — U2F APDUs | **Nothing.** Unused by libfido2 here. |
+| `Ctap1Core`: U2F APDUs | **Nothing.** Unused by libfido2 here. |
 | `U2fApdu` codec | **Nothing.** |
 | `AuthenticatorDispatcher` | **Still needed**, but for a different reason: see below. |
 | Protocol tag in the wire contract | **Still needed**, for correctness. |
@@ -85,7 +85,7 @@ Neither is about U2F. Both are latent bugs that this work would surface.
 
 `0x04` in that byte is now load-bearing for `pam_u2f`. If a future change drops
 CBOR from the advertised capabilities, libfido2 silently falls back to U2F, and
-this device does not implement U2F — so `pam_u2f` would fail in a way that looks
+this device does not implement U2F: so `pam_u2f` would fail in a way that looks
 like a broken key rather than a protocol mismatch.
 
 Worth a comment on the constant and a note in `docs/design/DECISIONS.md`, since it is the

@@ -1,4 +1,4 @@
-//! grunt — the laptop side of the passkey authenticator.
+//! grunt: the laptop side of the passkey authenticator.
 //!
 //! Presents a virtual FIDO2 USB HID device via `/dev/uhid` so that
 //! `libfido2`, OpenSSH, PAM and the browsers see an ordinary security key.

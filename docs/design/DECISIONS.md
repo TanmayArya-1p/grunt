@@ -1,4 +1,4 @@
-# grunt — frozen interfaces
+# grunt, frozen interfaces
 
 Decisions here are settled. Sub-agents build against them; change them only in
 this file first, then propagate.
@@ -20,7 +20,7 @@ daemon), `phone-passkey` (the directory, kept only because moves break tooling).
 ## Wire contract
 
 One bidirectional gRPC stream per CTAPHID transaction. Defined in
-`proto/grunt.proto` — **that file is the source of truth**; the sketch below is
+`proto/grunt.proto`: **that file is the source of truth**; the sketch below is
 for orientation only.
 
 ```proto
@@ -57,7 +57,7 @@ either direction: CANCEL                     (abort; receiver tears down)
 A peer that receives a non-`MSG` frame mid-payload must treat it as a protocol
 error. `transaction_id` is constant for the life of the stream.
 
-## The gRPC transport build (step 3) — interfaces FROZEN 2026-12-31
+## The gRPC transport build (step 3), interfaces FROZEN 2026-12-31
 
 Three pieces, three owners. Do not cross the seams.
 
@@ -90,7 +90,7 @@ Two things that bit us and will bite again:
 `PROTOC` is not assumed installed; `build.rs` uses `protoc-bin-vendored`'s
 binary unless the env var is already set.
 
-### B. `GrpcPhone` (`grunt/src/grpc_phone.rs`) — implements `Phone`
+### B. `GrpcPhone` (`grunt/src/grpc_phone.rs`), implements `Phone`
 
 ```rust
 impl Phone for GrpcPhone {
@@ -127,7 +127,7 @@ thing green without hardware.
 ### D. The Kotlin side (`gruntd/`)
 
 `gruntd/.../GruntTransportService.kt` mirrors the same contract. It is
-**not compiled** — this machine has no Android SDK and no Kotlin compiler, so
+**not compiled**: this machine has no Android SDK and no Kotlin compiler, so
 it is verified by inspection only, and it must stay that way until a phone or
 CI with the Android toolchain exists.
 
@@ -148,7 +148,7 @@ generated code will not line up otherwise.
 `GrpcPhone` is via env var `GRUNT_PHONE_ENDPOINT`; when set, `main` builds a
 `GrpcPhone` instead. Unset = current behaviour, byte for byte.
 
-## The phone app (`gruntd/`) — interfaces FROZEN 2026-12-31
+## The phone app (`gruntd/`), interfaces FROZEN 2026-12-31
 
 **Decision: the CTAP2 state machine is Kotlin, on the phone.** Open since the
 first session; settled now. Keystore/StrongBox is a Kotlin API, JNI bindings to
@@ -216,7 +216,7 @@ Rules that bind every implementation:
 was found by Chrome and cost real time. Kotlin must emit the same canonical
 ordering: map keys sorted by encoded length, then byte-wise lexically.
 
-## The gRPC binding — FROZEN 2027-01-01
+## The gRPC binding, FROZEN 2027-01-01
 
 The generated types are at `dev.grunt.gruntd.transport`:
 `Frame`, `FrameType`, `GruntTransportGrpc`, `GruntTransportGrpcKt`.
@@ -301,7 +301,7 @@ Binding to `0.0.0.0` is acceptable for now because mTLS is not yet in place and
 the tailnet interface is the only reachable path. **This must become
 tailnet-only once mTLS lands**, and is noted in the code.
 
-### Credential storage — DECIDED 2026-12-31: encrypted file
+### Credential storage: DECIDED 2026-12-31: encrypted file
 
 Not Room, not SQLCipher. One encrypted file, because the dataset is tiny (a
 personal tool: tens of credentials at most), the access pattern is
@@ -327,7 +327,7 @@ offset  size  field
 
 The plaintext is canonical CBOR: a map `{"credentials": [...]}`.
 
-**Key management — the part that matters.** The file is encrypted with a
+**Key management: the part that matters.** The file is encrypted with a
 256-bit Data Encryption Key that is **itself a Keystore key**, created with
 `setUserAuthenticationRequired(false)`. That is deliberate and needs stating:
 
@@ -351,7 +351,7 @@ on Android, where the app is the only writer.
 
 **What is stored per credential:** credential id, RP id, user handle, the
 Keystore alias of the signing key, and the signature counter. No private key
-material is ever in this file — the signing keys stay in the Keystore and the
+material is ever in this file: the signing keys stay in the Keystore and the
 file holds only a reference to them.
 
 **Failure behaviour:** a file that fails to decrypt is reported and left alone,
@@ -395,7 +395,7 @@ hardware.
   StrongBox / TEE", but every mention of StrongBox in `PLAN.md` and
   `ARCHITECTURE.md` assumed the discrete chip. `setIsStrongBoxBacked(true)`
   will throw `StrongBoxUnavailableException` on this device.
-- **The TEE fallback is not a fallback here — it is the only option.** TEE keys
+- **The TEE fallback is not a fallback here: it is the only option.** TEE keys
   are still non-exportable and hardware-backed, which satisfies R1's *intent*
   ("the private key never leaves the phone"), but at a lower security level than
   the plan claims. TEE-resident keys are exposed to a compromised TEE/TrustZone,
@@ -427,7 +427,7 @@ Until this is settled, `StrongBoxKeys.kt` must **not** hardcode
 `setIsStrongBoxBacked(true)`, or the app will simply fail on the one phone it
 is being built for.
 
-## The CTAPHID INIT caps byte — pinned 2027-01-01
+## The CTAPHID INIT caps byte, pinned 2027-01-01
 
 One bit in one response decides which protocol every client uses.
 
@@ -458,7 +458,7 @@ byte will fail the build rather than breaking `sudo` silently.
 Do not "simplify" that test away. It is the only thing standing between a
 working `sudo` and a failure that blames the hardware.
 
-## Device identity — DECIDED, and it is a conflict we must hold the line on
+## Device identity: DECIDED, and it is a conflict we must hold the line on
 
 `grunt` presents vendor `0x1209` (pid.codes, the open-source VID range) and
 product `0xF1D0` (mirrors the FIDO usage page). This is what a real FIDO key
@@ -516,7 +516,7 @@ archive is not snap-confined and is unaffected.
 
 ### Therefore the udev rule must be right
 
-`ATTRS{idVendor}` **never matches a `uhid` device** — `uhid` devices live under
+`ATTRS{idVendor}` **never matches a `uhid` device**, `uhid` devices live under
 `/sys/devices/virtual/`, they are not USB devices, so the USB attribute walk
 finds nothing. This was a latent bug in the original rule. The match is on the
 kernel name:

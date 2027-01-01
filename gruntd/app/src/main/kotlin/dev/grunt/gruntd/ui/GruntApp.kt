@@ -426,13 +426,13 @@ private fun androidx.compose.foundation.layout.RowScope.NavDestination(
 /**
  * A dot and a word, from the service's own status string.
  *
- * "listening" is the only state that earns green. Everything else — starting,
- * stopped, failed — is amber or grey, because a user who sees green and then
+ * "listening" is the only state that earns green. Everything else, starting,
+ * stopped, failed: is amber or grey, because a user who sees green and then
  * gets no signature has been actively misled.
  *
  * The dot's *shape* carries the state as well as its colour. The semantic
- * colours here have nearly identical luminance, so in grayscale — or for anyone
- * who cannot separate the hues — three filled circles at different colours are
+ * colours here have nearly identical luminance, so in grayscale, or for anyone
+ * who cannot separate the hues: three filled circles at different colours are
  * three identical dots. Filled, ring and cross stay distinct in any rendering.
  */
 @Composable

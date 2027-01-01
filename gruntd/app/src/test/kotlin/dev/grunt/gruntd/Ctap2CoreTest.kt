@@ -7,7 +7,7 @@ import org.junit.Test
  * Tests for [Ctap2Core].
  *
  * Plain-JVM: no Android, no device. `StrongBoxKeys` is Android-only, so these
- * tests exercise the paths that do not need it — dispatch, error handling and
+ * tests exercise the paths that do not need it, dispatch, error handling and
  * the `getInfo` encoding, which is the one response a browser will parse.
  *
  * The canonical-ordering assertion is the important one: it is the exact bug

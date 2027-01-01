@@ -2,7 +2,7 @@
 //!
 //! Test-only: this module is compiled under `#[cfg(test)]` and never linked
 //! into the shipped binary. It lets the whole gRPC client path be exercised
-//! with **no phone, no network, no mTLS** — it binds an ephemeral port on
+//! with **no phone, no network, no mTLS**, it binds an ephemeral port on
 //! `127.0.0.1` and speaks the real wire contract from `proto/grunt.proto`
 //! over the generated `crate::pb` types, so a passing suite proves the client
 //! frames, concatenates and times out exactly as the frozen interface says.
@@ -13,7 +13,7 @@
 //! gets a [`Call`] handle and can:
 //!
 //! * read the frames the client sent, as they arrive ([`Call::next_frame`]);
-//! * push scripted frames back ([`Call::send`]) — any mix of `KEEPALIVE`,
+//! * push scripted frames back ([`Call::send`]), any mix of `KEEPALIVE`,
 //!   `MSG`, `CANCEL`;
 //! * fail the call with a gRPC status ([`Call::fail_now`]);
 //! * return without responding at all, to exercise client timeouts.
@@ -66,7 +66,7 @@ impl Reply {
         Reply::Msg(payload.into())
     }
 
-    /// `n` keepalive frames, then an `MSG` with the response — the shape the
+    /// `n` keepalive frames, then an `MSG` with the response, the shape the
     /// phone produces while the approval prompt is open.
     pub fn keepalives_then_msg(n: usize, payload: impl Into<Vec<u8>>) -> Vec<Self> {
         let mut out = vec![Reply::Keepalive; n];
@@ -114,7 +114,7 @@ impl Recorder {
             .collect()
     }
 
-    /// The `MSG` payloads received, concatenated — i.e. the complete request
+    /// The `MSG` payloads received, concatenated, i.e. the complete request
     /// CBOR the client sent.
     pub fn request_cbor(&self) -> Vec<u8> {
         let mut out = Vec::new();
