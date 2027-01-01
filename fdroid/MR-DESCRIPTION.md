@@ -1,11 +1,3 @@
-<!--
-  The MR description for fdroiddata. Paste as-is.
-
-  Written for a reviewer who has never seen this project and has a queue of
-  submissions. The first paragraph says what it is; everything after it is what
-  a reviewer would otherwise have to ask.
--->
-
 ## What this is
 
 A passkey authenticator where the keys live on your phone.

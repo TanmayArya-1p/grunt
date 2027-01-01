@@ -64,6 +64,16 @@ Or open the MR in the web UI and paste the description below.
 The text to use is in [`MR-DESCRIPTION.md`](MR-DESCRIPTION.md), kept separate so
 it can be pasted without editing.
 
+## Verify your GitLab account first
+
+`fdroiddata`'s pipeline fails immediately, before it reads the metadata, if the
+GitLab account is unverified. The failure looks like a CI problem with the
+submission and is not: it is an account gate.
+
+An unverified account produced a failed pipeline when this was first attempted,
+with the metadata itself passing every local check. If the pipeline is red
+straight away, check the account before debugging the submission.
+
 ## Things a reviewer will probably ask
 
 **"Why is the repository AGPL in one directory and MIT in another?"**
