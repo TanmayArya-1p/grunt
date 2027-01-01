@@ -123,27 +123,63 @@ confirm() {
 }
 
 SUDO=""
+SUDO_NEEDS_PASSWORD=false
 if [[ $EUID -ne 0 ]] && command -v sudo >/dev/null 2>&1; then
   SUDO="sudo"
 
-  # Probe whether sudo can run without a prompt, so a non-interactive run fails
-  # fast instead of hanging.
+  # Probe whether sudo can escalate without a password. This decides how the
+  # privileged steps are run, not whether to run them.
   #
-  # `sudo` with no TTY does not fail: it blocks trying to read a password from a
-  # terminal that is not there. In a CI job, a `curl | bash` from a script, or
-  # any unattended run, that is an indefinite hang with no output explaining why.
-  # `-n` answers the question directly: can we escalate without being asked?
-  #
-  # If it cannot, that is not fatal: the unprivileged work still installs, and
-  # each privileged step reports what to run by hand. But we say so once here
-  # rather than letting five separate sudo failures scroll past.
-  if ! sudo -n true 2>/dev/null; then
-    warn "sudo would need a password, which this script cannot prompt for"
-    warn "reliably. Privileged steps will be skipped and printed for you to"
-    warn "run by hand; re-run as root to do them automatically."
+  #   - `sudo -n` succeeding means a NOPASSWD rule or a cached credential, so
+  #     nothing further is needed.
+  #   - Otherwise sudo can still prompt, but it reads from /dev/tty rather than
+  #     stdin. That matters here: when this script is piped to bash, stdin *is*
+  #     the script, so a prompt reading stdin eats the rest of the install and
+  #     the script dies half way through with no obvious cause.
+  #   - With no terminal at all, sudo genuinely cannot prompt. Detected rather
+  #     than assumed, so an unattended run skips the privileged steps and prints
+  #     them, instead of hanging on a prompt nobody can answer.
+  if sudo -n true 2>/dev/null; then
+    : # passwordless; nothing to report
+  elif [[ -r /dev/tty ]]; then
+    SUDO_NEEDS_PASSWORD=true
+  else
+    warn "no terminal, so sudo cannot prompt for a password"
+    warn "privileged steps will be skipped and printed for you to run by hand"
     SUDO=""
   fi
 fi
+
+# Run a command as root, prompting through the terminal when necessary.
+#
+# Exists because `${SUDO} cmd` is only correct in the passwordless case. With a
+# password, sudo needs the controlling terminal on its stdin, and under
+# `curl | bash` its stdin is the script itself.
+as_root() {
+  [[ -n "$SUDO" ]] || return 1
+  if [[ "$SUDO_NEEDS_PASSWORD" == true ]]; then
+    $SUDO "$@" < /dev/tty
+  else
+    $SUDO "$@"
+  fi
+}
+
+# Authenticate up front, while the user is watching.
+#
+# Asked once here rather than discovered at the first privileged step, which
+# lands several minutes into the build. A password prompt after a long compile
+# is jarring, and a user who stepped away comes back to a stalled install.
+prime_sudo() {
+  [[ "$SUDO_NEEDS_PASSWORD" == true ]] || return 0
+  [[ -r /dev/tty ]] || return 0
+  if $SUDO -v < /dev/tty 2>/dev/null; then
+    ok "sudo authenticated"
+  else
+    warn "sudo authentication failed; privileged steps will be skipped"
+    SUDO=""
+    SUDO_NEEDS_PASSWORD=false
+  fi
+}
 
 # ----------------------------------------------------------------- uninstall
 if [[ "$UNINSTALL" == true ]]; then
@@ -161,8 +197,8 @@ if [[ "$UNINSTALL" == true ]]; then
   ok "removed $BIN_DIR/grunt"
 
   if [[ -n "$SUDO" ]] && [[ -f /etc/udev/rules.d/90-grunt.rules ]]; then
-    $SUDO rm -f /etc/udev/rules.d/90-grunt.rules
-    $SUDO udevadm control --reload-rules 2>/dev/null || true
+    as_root rm -f /etc/udev/rules.d/90-grunt.rules
+    as_root udevadm control --reload-rules 2>/dev/null || true
     ok "removed the udev rule"
   fi
 
@@ -171,8 +207,8 @@ if [[ "$UNINSTALL" == true ]]; then
   # picks it up again with no ceremony.
   if [[ -f "$PAM_SUDO" ]] && grep -q 'pam_u2f\.so' "$PAM_SUDO"; then
     if [[ -n "$SUDO" ]] && confirm "remove the pam_u2f line from $PAM_SUDO?" n; then
-      $SUDO cp -a "$PAM_SUDO" "${PAM_SUDO}.grunt-removed-$(date +%Y%m%d-%H%M%S)"
-      $SUDO sed -i '/pam_u2f\.so/d' "$PAM_SUDO"
+      as_root cp -a "$PAM_SUDO" "${PAM_SUDO}.grunt-removed-$(date +%Y%m%d-%H%M%S)"
+      as_root sed -i '/pam_u2f\.so/d' "$PAM_SUDO"
       ok "removed; sudo is back to the password alone"
     fi
   fi
@@ -189,6 +225,10 @@ step "Checking the system"
 
 [[ "$(uname -s)" == "Linux" ]] || die "this installer is Linux only (found $(uname -s))"
 ok "Linux"
+
+# Authenticate now rather than at the first privileged step, which lands after
+# the build. See prime_sudo.
+prime_sudo
 
 case "$(uname -m)" in
   x86_64|aarch64) ok "architecture $(uname -m)" ;;
@@ -292,7 +332,7 @@ else
   # silently truncated the install and skipped everything after it, including
   # the entire sudo configuration and the summary the user reads. An install
   # that stops half way without saying so is worse than one that fails outright.
-  if $SUDO "$SETUP_UDEV" "${udev_args[@]+"${udev_args[@]}"}"; then
+  if as_root "$SETUP_UDEV" "${udev_args[@]+"${udev_args[@]}"}"; then
     NEEDS_RELOGIN=true
   else
     warn "could not grant /dev/uhid access; the daemon will not be able to"
@@ -420,7 +460,7 @@ setup_sudo() {
   fi
 
   # ---------------------------------------------------------- registration
-  $SUDO install -d -m 0755 /etc/grunt
+  as_root install -d -m 0755 /etc/grunt
 
   if [[ -f "$PAM_AUTHFILE" ]] && grep -qv '^\s*$' "$PAM_AUTHFILE" 2>/dev/null; then
     ok "a registration already exists in $PAM_AUTHFILE"
@@ -435,12 +475,14 @@ setup_sudo() {
     # +presence is the default and is what we want: user presence only, one
     # approval, no PIN. The phone's own approval is the second factor, so asking
     # pam_u2f for verification too would only add a redundant prompt.
-    if ! registration=$($SUDO pamu2fcfg -i "$appid" 2>&1); then
+    if ! registration=$(as_root pamu2fcfg -i "$appid" 2>&1); then
       warn "registration failed: $registration"
       return 1
     fi
-    printf '%s\n' "$registration" | $SUDO tee -a "$PAM_AUTHFILE" >/dev/null
-    $SUDO chmod 0600 "$PAM_AUTHFILE"
+    printf '%s\n' "$registration" > /tmp/grunt-registration.$$
+    as_root sh -c "cat /tmp/grunt-registration.$$ >> '$PAM_AUTHFILE'"
+    rm -f "/tmp/grunt-registration.$$"
+    as_root chmod 0600 "$PAM_AUTHFILE"
     ok "registered in $PAM_AUTHFILE (mode 0600)"
   fi
 
@@ -450,7 +492,7 @@ setup_sudo() {
   else
     local backup
     backup="${PAM_SUDO}.grunt-backup-$(date +%Y%m%d-%H%M%S)"
-    $SUDO cp -a "$PAM_SUDO" "$backup"
+    as_root cp -a "$PAM_SUDO" "$backup"
     ok "backed up to $backup"
 
     local tmp
@@ -474,7 +516,7 @@ setup_sudo() {
       return 1
     fi
 
-    $SUDO install -m 0644 "$tmp" "$PAM_SUDO"
+    as_root install -m 0644 "$tmp" "$PAM_SUDO"
     rm -f "$tmp"
     ok "installed the pam_u2f line into $PAM_SUDO"
     info "rollback: sudo cp $backup $PAM_SUDO"
