@@ -42,16 +42,27 @@ impl<P: Phone> PhoneHandler<P> {
 
 impl<P: Phone> CommandHandler for PhoneHandler<P> {
     fn handle_command(&mut self, cmd: Cmd, data: &[u8]) -> soft_fido2_transport::Result<Vec<u8>> {
-        // CTAP2 requests arrive as Cbor (0x10) or encapsulated Msg (0x03).
-        // Both carry a payload we forward verbatim: grunt does not parse it.
-        match cmd {
-            Cmd::Cbor | Cmd::Msg => {}
+        // The CTAPHID command byte names the framing of the payload, and the
+        // two are not interchangeable:
+        //
+        //   Cbor (0x10)  CTAP2, CBOR-encoded. What libfido2, Chrome, ssh and
+        //                pam_u2f use, because our device advertises
+        //                FIDO_CAP_CBOR in its INIT response.
+        //   Msg  (0x03)  A raw CTAP1/U2F APDU. Nothing we ship implements this.
+        //
+        // grunt treats both as opaque and forwards them, but it now says which
+        // is which, so the phone can refuse CTAP1 with a proper U2F status word
+        // instead of parsing an APDU as CBOR and returning a confusing error.
+        // See docs/U2F-ARCHITECTURE.md.
+        let protocol = match cmd {
+            Cmd::Cbor => Protocol::Ctap2,
+            Cmd::Msg => Protocol::Ctap1,
             other => {
                 return Err(soft_fido2_transport::Error::Other(format!(
                     "grunt does not handle CTAPHID command {other:?}"
                 )))
             }
-        }
+        };
 
         let cid = u64::from(self.cid.load(Ordering::Relaxed));
 
@@ -61,7 +72,7 @@ impl<P: Phone> CommandHandler for PhoneHandler<P> {
             .map_err(|_| soft_fido2_transport::Error::Other("phone mutex poisoned".into()))?;
 
         phone
-            .transact(cid, data)
+            .transact(cid, protocol, data)
             .map_err(|e| soft_fido2_transport::Error::Other(format!("phone: {e}")))
     }
 }

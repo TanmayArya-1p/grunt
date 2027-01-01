@@ -9,7 +9,7 @@
 Your laptop gets a virtual security key. The private keys never leave the phone.
 A grunt does the work and stays put.
 
-[![CI](https://github.com/TanmayArya-1p/phone-passkey/actions/workflows/ci.yml/badge.svg)](https://github.com/TanmayArya-1p/phone-passkey/actions/workflows/ci.yml)
+[![CI](https://github.com/TanmayArya-1p/grunt/actions/workflows/ci.yml/badge.svg)](https://github.com/TanmayArya-1p/grunt/actions/workflows/ci.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Linux%20%2B%20Android-informational)
 
@@ -141,13 +141,13 @@ address your laptop needs.
 One command:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/TanmayArya-1p/phone-passkey/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/TanmayArya-1p/grunt/main/install.sh | bash
 ```
 
 Or, to read it first, which you should:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/TanmayArya-1p/phone-passkey/main/install.sh -o install.sh
+curl -fsSL https://raw.githubusercontent.com/TanmayArya-1p/grunt/main/install.sh -o install.sh
 less install.sh
 bash install.sh
 ```
@@ -212,8 +212,8 @@ Use **Fingerprint** unless you have a reason not to.
 ## Building from source
 
 ```sh
-git clone https://github.com/TanmayArya-1p/phone-passkey
-cd phone-passkey
+git clone https://github.com/TanmayArya-1p/grunt
+cd grunt
 
 # Laptop side
 cargo build --release --manifest-path grunt/Cargo.toml

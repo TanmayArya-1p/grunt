@@ -41,7 +41,32 @@ package grunt.transport.v1;
 option java_multiple_files = true;
 option java_package = "dev.grunt.gruntd.transport";
 option java_outer_classname = "GruntTransportProto";
-option go_package = "github.com/tanmay/phone-passkey/gen/grunt/transport/v1;transportv1";
+option go_package = "github.com/TanmayArya-1p/grunt/gen/grunt/transport/v1;transportv1";
+
+// Protocol names the framing a MSG payload uses.
+//
+// The laptop collapses two CTAPHID channels today: `Cmd::Cbor` (0x10, CTAP2)
+// and `Cmd::Msg` (0x03, a raw CTAP1/U2F APDU). They are forwarded identically,
+// so a client that speaks U2F has its APDU parsed as CTAP2 and gets a confusing
+// protocol error rather than an honest refusal.
+//
+// Tagging the framing lets the phone route: CTAP2 to the working core, CTAP1 to
+// a clean refusal. See docs/U2F-ARCHITECTURE.md.
+enum Protocol {
+  // Never sent. A peer that omits the field gets a protocol error rather than
+  // being guessed at, because guessing the framing would mean parsing one
+  // protocol's bytes as another's.
+  PROTOCOL_UNSPECIFIED = 0;
+
+  // CTAP2 over CTAPHID_CBOR (0x10). What libfido2, Chrome, ssh and pam_u2f
+  // all use, because our device advertises FIDO_CAP_CBOR.
+  PROTOCOL_CTAP2 = 1;
+
+  // CTAP1/U2F over CTAPHID_MSG (0x03). Not implemented; refused with U2F
+  // status word 0x6D00 so the client sees a clean "unsupported" rather than
+  // gibberish.
+  PROTOCOL_CTAP1 = 2;
+}
 
 // FrameType enumerates the frame kinds that may appear on a Transact stream.
 //
@@ -71,9 +96,13 @@ message Frame {
   // Kind of this frame. See FrameType.
   FrameType type = 2;
 
-  // Opaque CTAP2 CBOR bytes for MSG frames; empty for INIT/CANCEL/KEEPALIVE.
-  // Response payloads are capped at 8 KB per transaction.
+  // Opaque payload for MSG frames; empty for INIT/CANCEL/KEEPALIVE.
+  // CTAP2 CBOR or a CTAP1 APDU, per `protocol`. Capped at 8 KB.
   bytes payload = 3;
+
+  // How `payload` is framed. Set on every MSG frame. PROTOCOL_UNSPECIFIED is
+  // an error, not a default: see the enum.
+  Protocol protocol = 4;
 }
 
 // GruntTransport is the single RPC surface between laptop and phone.

@@ -3,12 +3,12 @@ set -euo pipefail
 # script here: install the grunt desktop daemon and its udev rule
 #
 # One-liner:
-#   curl -fsSL https://raw.githubusercontent.com/TanmayArya-1p/phone-passkey/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/TanmayArya-1p/grunt/main/install.sh | bash
 #
 # Idempotent. Re-running upgrades in place and reloads the service.
 
 # ------------------------------------------------------------------ config
-REPO="${GRUNT_REPO:-TanmayArya-1p/phone-passkey}"
+REPO="${GRUNT_REPO:-TanmayArya-1p/grunt}"
 BRANCH="${GRUNT_BRANCH:-main}"
 PREFIX="${GRUNT_PREFIX:-$HOME/.local}"
 BIN_DIR="$PREFIX/bin"

@@ -8,17 +8,46 @@
 
 use std::sync::Mutex;
 
-/// One CTAP2 transaction: request CBOR in, response CBOR out.
+/// Which framing a request uses.
+///
+/// The CTAPHID layer distinguishes these and grunt used to discard the
+/// distinction, which meant a U2F client had its APDU parsed as CTAP2 and got a
+/// confusing protocol error rather than an honest refusal. Tagging it lets the
+/// phone route, and lets the relay refuse what it cannot carry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Protocol {
+    /// CTAP2 over CTAPHID_CBOR (0x10). Everything real uses this.
+    Ctap2,
+    /// CTAP1/U2F over CTAPHID_MSG (0x03). Not implemented anywhere.
+    Ctap1,
+}
+
+impl Protocol {
+    /// The value `proto/grunt.proto` uses. Must match the `Protocol` enum there.
+    pub fn as_wire(self) -> i32 {
+        match self {
+            Protocol::Ctap2 => 1,
+            Protocol::Ctap1 => 2,
+        }
+    }
+}
+
+/// One authentication transaction: request bytes in, response bytes out.
 ///
 /// Mirrors `service GruntTransport { rpc Transact(stream Frame) ... }` in
 /// `proto/grunt.proto`. The transaction id is the CTAPHID channel id, 8 bytes
 /// big-endian on the wire.
 pub trait Phone {
-    /// Send one CTAP2 request and block until the phone answers.
+    /// Send one request and block until the phone answers.
     ///
     /// Implementations must be cancellable: the CTAPHID layer can ask for a
     /// transaction to be abandoned while the phone prompt is still open.
-    fn transact(&mut self, transaction_id: u64, cbor: &[u8]) -> Result<Vec<u8>, PhoneError>;
+    fn transact(
+        &mut self,
+        transaction_id: u64,
+        protocol: Protocol,
+        payload: &[u8],
+    ) -> Result<Vec<u8>, PhoneError>;
 
     /// Abandon an in-flight transaction. Idempotent.
     fn cancel(&mut self, transaction_id: u64);
@@ -26,11 +55,18 @@ pub trait Phone {
 
 #[derive(Debug)]
 pub enum PhoneError {
-    /// The phone could not be reached (tailnet down, `gruntd` not running).
+    /// The phone could not be reached at all: tailnet down, host unreachable,
+    /// or nothing listening. Distinct from [PhoneError::Timeout], which means
+    /// the connection was made but no answer came.
+    ///
+    /// The distinction matters at a `sudo` prompt: an unreachable phone should
+    /// fall through to the password in about a second, whereas a phone that is
+    /// mid-approval deserves patience.
     Unreachable(String),
     /// The phone refused or the user denied the prompt.
     Denied,
-    /// The phone did not answer before the 30 s transaction timeout.
+    /// The connection was made but no answer arrived before the timeout. The
+    /// phone may still be showing a prompt.
     Timeout,
     /// The phone answered with something we could not interpret.
     Protocol(String),
@@ -118,12 +154,24 @@ fn stub_get_info() -> Vec<u8> {
 }
 
 impl Phone for StubPhone {
-    fn transact(&mut self, transaction_id: u64, cbor: &[u8]) -> Result<Vec<u8>, PhoneError> {
+    fn transact(
+        &mut self,
+        transaction_id: u64,
+        protocol: Protocol,
+        payload: &[u8],
+    ) -> Result<Vec<u8>, PhoneError> {
         if self.cancelled.lock().unwrap().contains(&transaction_id) {
             return Err(PhoneError::Denied);
         }
 
-        match cbor.first() {
+        // The stub is a CTAP2 authenticator, so it refuses CTAP1 the same way
+        // the real phone does. Modelling that here means the relay's refusal
+        // path is exercised even with no phone attached.
+        if protocol == Protocol::Ctap1 {
+            return Ok(vec![0x6d, 0x00]);
+        }
+
+        match payload.first() {
             Some(&CTAP_GET_INFO) => Ok(stub_get_info()),
             Some(other) => Err(PhoneError::Protocol(format!(
                 "stub phone only implements getInfo (0x04), got {other:#04x}"

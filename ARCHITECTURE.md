@@ -1,4 +1,4 @@
-# Architecture: phone-passkey
+# Architecture: grunt
 
 Companion to `PLAN.md`. This file describes what each component does and how
 data moves between them, without prescribing implementation.

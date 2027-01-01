@@ -29,7 +29,7 @@ use tonic::Streaming;
 
 use crate::pb::grunt_transport_client::GruntTransportClient;
 use crate::pb::{Frame, FrameType};
-use crate::phone::{Phone, PhoneError};
+use crate::phone::{Phone, PhoneError, Protocol};
 
 /// Per-transaction budget, from `proto/grunt.proto`: "Timeout is 30s per
 /// transaction, measured from stream open."
@@ -37,10 +37,20 @@ pub const TRANSACTION_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// How long to wait for the TCP connection and the HTTP/2 handshake.
 ///
-/// Shorter than the transaction budget: this is the "is there a phone at all"
-/// probe, and a tailnet that is up answers in milliseconds. A phone that is off
-/// therefore fails fast instead of eating the whole budget.
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+/// This is the "is there a phone at all" probe, and it is deliberately much
+/// shorter than the transaction budget. A tailnet that is up answers in
+/// milliseconds; a phone that is off, or off the tailnet, sends nothing at all.
+///
+/// One second, not five. The reason is `sudo`: `pam_u2f` sits behind this, and
+/// every second spent waiting for a phone that is not there is a second the
+/// user spends staring at a prompt that will not succeed. PAM is configured to
+/// fall through to the password, and it can only do that once we give up.
+///
+/// The cost of being wrong: a genuinely slow tailnet connection (a relay through
+/// another continent) could exceed this and report unreachable when it would
+/// have worked. That is the better failure, because the user sees "phone
+/// unreachable" and can retry, rather than a prompt that appears hung.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// gRPC client to `gruntd` on the phone.
 ///
@@ -118,28 +128,68 @@ impl GrpcPhone {
             transaction_id: transaction_id.to_be_bytes().to_vec(),
             r#type: FrameType::Init as i32,
             payload: Vec::new(),
+            protocol: Protocol::Ctap2.as_wire(),
         }
     }
 
-    /// The single `MSG` frame carrying the whole request CBOR.
+    /// The single `MSG` frame carrying the whole request payload.
     ///
     /// `INTERFACES.md` §B.1: grunt never splits the request. CTAPHID already
     /// chunked it into 64-byte reports and this side reassembled it, so the
     /// phone gets one frame. Splitting here would only make the phone's job
     /// harder for no benefit.
-    fn request_frame(transaction_id: u64, cbor: &[u8]) -> Frame {
+    fn request_frame(transaction_id: u64, protocol: Protocol, payload: &[u8]) -> Frame {
         Frame {
             transaction_id: transaction_id.to_be_bytes().to_vec(),
             r#type: FrameType::Msg as i32,
-            payload: cbor.to_vec(),
+            payload: payload.to_vec(),
+            protocol: protocol.as_wire(),
         }
+    }
+
+    /// Whether the phone answers at all, without sending a request.
+    ///
+    /// Used by the relay to distinguish "no phone" from "phone is thinking"
+    /// before it commits to a transaction. A connect failure is reported in
+    /// [`CONNECT_TIMEOUT`], not the transaction budget, which is what lets PAM
+    /// fall through to a password in about a second rather than thirty.
+    pub fn reachable(&self) -> Result<(), PhoneError> {
+        let channel = self.channel.clone();
+        self.runtime.block_on(async move {
+            let mut client = GruntTransportClient::new(channel);
+            // `getInfo` is the cheapest CTAP2 command and the one libfido2
+            // itself probes with, so it is the honest thing to test with.
+            let probe = async {
+                let (tx, rx) = tokio::sync::mpsc::channel::<Frame>(1);
+                let outbound = tokio_stream::wrappers::ReceiverStream::new(rx);
+                let init = Self::init_frame(0);
+                let request = Self::request_frame(0, Protocol::Ctap2, &[0x04]);
+                let _ = tx.send(init).await;
+                let _ = tx.send(request).await;
+                drop(tx);
+                client.transact(outbound).await.map(|_| ())
+            };
+
+            match tokio::time::timeout(CONNECT_TIMEOUT + Duration::from_millis(200), probe).await {
+                Ok(Ok(())) => Ok(()),
+                Ok(Err(status)) => Err(map_status(status)),
+                Err(_) => Err(PhoneError::Unreachable(
+                    "no answer within the connect budget".into(),
+                )),
+            }
+        })
     }
 }
 
 impl Phone for GrpcPhone {
     /// One CTAPHID transaction. Blocks the calling thread for at most
     /// [`GrpcPhone::with_timeout`]'s budget (30 s in production).
-    fn transact(&mut self, transaction_id: u64, cbor: &[u8]) -> Result<Vec<u8>, PhoneError> {
+    fn transact(
+        &mut self,
+        transaction_id: u64,
+        protocol: Protocol,
+        payload: &[u8],
+    ) -> Result<Vec<u8>, PhoneError> {
         // 1. Already abandoned before we started.
         //
         // NOTE: this only covers a cancel that arrived *before* this call. A
@@ -161,7 +211,7 @@ impl Phone for GrpcPhone {
         let channel = self.channel.clone();
         let timeout = self.timeout;
         let init = Self::init_frame(transaction_id);
-        let request = Self::request_frame(transaction_id, cbor);
+        let request = Self::request_frame(transaction_id, protocol, payload);
 
         self.runtime.block_on(async move {
             let mut client = GruntTransportClient::new(channel);
