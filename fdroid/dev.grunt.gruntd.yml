@@ -27,7 +27,10 @@ Repo: https://github.com/TanmayArya-1p/grunt.git
 Builds:
   - versionName: 0.1.0
     versionCode: 1
-    commit: v0.1.0
+    # The full 40-character hash, not a tag name. F-Droid's reference is
+    # explicit about this: a tag can be moved, and the build record should name
+    # a commit that cannot.
+    commit: 403355031f994b1169677841f4dc22e9fc611e91
     # The Gradle project root is the app module's parent, not the repository
     # root, because the daemon lives alongside it.
     subdir: gruntd
