@@ -25,9 +25,6 @@ their requirements has been checked against their live docs.
 Metadata and the store listing are written and in `fdroid/` and `fastlane/`. To
 finish:
 
-- [ ] Capture store screenshots from the current app. The images in
-      `docs/screenshots/` predate the design pass, so they show a Devices screen
-      and a Passkeys list that no longer exist.
 - [ ] Run the local dry run: `fdroid readmeta`, `rewritemeta`,
       `checkupdates --allow-dirty`, `lint`, `build` in their buildserver image.
 - [ ] Check whether `androidx.biometric` has a stable release, and move off

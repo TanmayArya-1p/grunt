@@ -82,16 +82,16 @@ is in [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md).
 ## What it looks like
 
 <p align="center">
-  <img src="docs/screenshots/devices.png" width="30%" alt="Devices: a saved laptop with its endpoint and status">
-  <img src="docs/screenshots/passkeys.png" width="30%" alt="Passkeys stored on the phone">
+  <img src="docs/screenshots/approval.png" width="30%" alt="The approval screen: the site being signed in to, a warning that shake approval is app-checked, a countdown, and Deny/Approve">
+  <img src="docs/screenshots/devices.png" width="30%" alt="Devices: where this phone is serving, and the saved laptop">
   <img src="docs/screenshots/settings.png" width="30%" alt="Settings: approval mode and window">
 </p>
 
-The approval screen is the one that matters: it names the origin in full, states
-whether the key is hardware-bound, and blocks until you decide. It is drawn by
-the phone, so the laptop making the request cannot influence what it says. It is
-not pictured above because it only exists while a request is live, and it
-expires in 25 seconds.
+The approval screen is the one that matters, and it is the whole reason to keep
+keys on a phone rather than a laptop. It names the site in full, states plainly
+whether the key is hardware-bound or app-checked, and blocks until you decide.
+The phone draws it, so the machine making the request cannot influence what it
+says or draw over it.
 
 ## Why not just use a YubiKey
 
