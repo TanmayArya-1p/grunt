@@ -1,0 +1,131 @@
+name: Release
+
+# Produces the two things a person needs to use grunt: an Android APK, and a
+# tarball of the daemon's source. A tag builds both and attaches them to the
+# release, so installing does not require a toolchain.
+#
+# This is deliberately not a "build a signed production APK" workflow. A
+# release APK needs a keystore, and the keystore's passphrase is a secret that
+# belongs to whoever is publishing, not to CI by default. The debug APK is
+# signed with the standard debug key, which is fine for testing and for F-Droid
+# (which builds from source and signs with its own key anyway).
+
+on:
+  push:
+    tags:
+      - "v*"
+  # Manual runs, for producing an APK from an arbitrary commit without tagging.
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    name: Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up the Android SDK
+        run: |
+          # Installed directly rather than via a marketplace action: the
+          # setup-android action has been unreliable, and this is four commands.
+          SDK_ROOT="$HOME/android-sdk"
+          mkdir -p "$SDK_ROOT/cmdline-tools"
+          curl -fsSL -o /tmp/tools.zip \
+            https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          unzip -q /tmp/tools.zip -d "$SDK_ROOT/cmdline-tools"
+          mv "$SDK_ROOT/cmdline-tools/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest"
+
+          export ANDROID_HOME="$SDK_ROOT"
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+            "platform-tools" "platforms;android-35" "build-tools;35.0.0" >/dev/null
+
+          # Persist for later steps.
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('gruntd/**/*.gradle.kts', 'gruntd/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: Build
+        working-directory: gruntd
+        run: ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Name the APK after the release
+        run: |
+          VERSION="${GITHUB_REF_NAME:-dev}"
+          VERSION="${VERSION#v}"
+          cp gruntd/app/build/outputs/apk/debug/app-debug.apk \
+             "gruntd-${VERSION}.apk"
+          echo "APK=gruntd-${VERSION}.apk" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: gruntd-*.apk
+          if-no-files-found: error
+
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.APK }}
+          generate_release_notes: true
+          body: |
+            ## Install
+
+            **Phone:** download `${{ env.APK }}` and open it. Android will ask
+            about installing from an unknown source, which is expected for an app
+            that is not from the Play Store.
+
+            **Laptop:** the daemon is built from source, which needs a Rust
+            toolchain:
+
+            ```sh
+            curl -fsSL https://raw.githubusercontent.com/TanmayArya-1p/grunt/main/install.sh | bash
+            ```
+
+            Add `--sudo` to configure `sudo` as well. Read
+            [docs/PAM-SUDO.md](https://github.com/TanmayArya-1p/grunt/blob/main/docs/PAM-SUDO.md)
+            before you do: it edits `/etc/pam.d/sudo`, and that file can lock
+            you out of your own machine.
+
+            Both halves, in full, are in the
+            [README](https://github.com/TanmayArya-1p/grunt#install).
+
+  daemon-source:
+    name: Daemon source
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # A source tarball rather than a prebuilt binary. The daemon is a few
+      # thousand lines of Rust that builds in under a minute, and a source
+      # release is what the AGPL wants anyway, so shipping a binary would add a
+      # signing problem for no gain.
+      - name: Package
+        run: |
+          VERSION="${GITHUB_REF_NAME:-dev}"
+          git archive --format=tar.gz \
+            --prefix="grunt-${VERSION#v}/" \
+            -o "grunt-daemon-${VERSION#v}.tar.gz" HEAD
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: daemon-source
+          path: grunt-daemon-*.tar.gz
+          if-no-files-found: error

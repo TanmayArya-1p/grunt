@@ -82,9 +82,106 @@ impl<P: Phone> CommandHandler for PhoneHandler<P> {
 const PHONE_ENDPOINT_ENV: &str = "GRUNT_PHONE_ENDPOINT";
 
 fn main() {
+    // Argument handling first, and it must exit rather than fall through.
+    //
+    // There was none before this, so `grunt --help` started the daemon and ran
+    // forever. That is bad enough on its own, but it also broke the installer's
+    // verification step, which runs the binary to check it works: the check hung
+    // until its timeout and then reported the binary as broken, on every
+    // machine, including working ones.
+    if let Err(e) = parse_args(std::env::args().skip(1)).map(dispatch) {
+        eprintln!("grunt: {e}");
+        eprintln!("try `grunt --help`");
+        process::exit(2);
+    }
+
     if let Err(e) = run() {
         eprintln!("grunt: {e}");
         process::exit(1);
+    }
+}
+
+/// What the command line asked for.
+enum Invocation {
+    /// Start the daemon. The default.
+    Run,
+    /// Print help and exit.
+    Help,
+    /// Print the version and exit.
+    Version,
+}
+
+const HELP: &str = "\
+grunt — a virtual FIDO2 security key that relays to your phone
+
+Usage:
+  grunt [options]
+
+The daemon registers a virtual FIDO2 HID device and forwards CTAP2 to gruntd on
+your phone. Run it in the foreground to see what happens, or as a service.
+
+Options:
+  -h, --help       print this and exit
+  -V, --version    print the version and exit
+
+Environment:
+  GRUNT_PHONE_ENDPOINT   the phone's address, e.g. http://100.x.y.z:50051.
+                         Unset or empty runs a local stub that answers only
+                         getInfo, which is useful for checking the device is
+                         visible but cannot sign anything.
+
+Setup, if this is a fresh machine:
+  sudo ./setup-udev.sh      grant access to /dev/uhid
+  ./probe-discovery.sh      check that libfido2 can see the device
+
+More: https://github.com/TanmayArya-1p/grunt
+";
+
+fn parse_args(args: impl Iterator<Item = String>) -> Result<Invocation, String> {
+    // Every argument is validated before any of them is acted on.
+    //
+    // This is why the loop does not return early on `--help`. `grunt --help
+    // --bogus` should tell the user about the typo, not print help and hide it:
+    // the flag they misspelled is the one they were trying to use.
+    let mut help = false;
+    let mut version = false;
+
+    for arg in args {
+        match arg.as_str() {
+            "-h" | "--help" => help = true,
+            "-V" | "--version" => version = true,
+            // Rejected rather than ignored. Silently starting when the user
+            // asked for something else is how a typo becomes a mystery.
+            other => return Err(format!("unrecognised argument: {other}")),
+        }
+    }
+
+    // Help wins over version. `--help --version` printing a version number is
+    // technically defensible and practically annoying, and help is what a
+    // person reaching for both is actually after.
+    Ok(match (help, version) {
+        (true, _) => Invocation::Help,
+        (false, true) => Invocation::Version,
+        (false, false) => Invocation::Run,
+    })
+}
+
+/// Act on the parsed invocation, exiting for the terminal ones.
+///
+/// Split from [parse_args] so the decision is a pure function the tests can
+/// call. Exiting inside the parser would make every case untestable without
+/// spawning a subprocess.
+fn dispatch(invocation: Invocation) {
+    match invocation {
+        Invocation::Help => {
+            print!("{HELP}");
+            process::exit(0);
+        }
+        Invocation::Version => {
+            println!("grunt {}", env!("CARGO_PKG_VERSION"));
+            process::exit(0);
+        }
+        Invocation::Run => {}
     }
 }
 
@@ -173,5 +270,79 @@ fn serve<P: Phone>(device: UhidDevice, phone: P) -> Result<(), Box<dyn std::erro
         for out in responses {
             device.write_packet(out.as_bytes())?;
         }
+    }
+}
+
+#[cfg(test)]
+mod cli_tests {
+    use super::*;
+
+    fn args(list: &[&str]) -> std::vec::IntoIter<String> {
+        list.iter()
+            .map(|s| s.to_string())
+            .collect::<Vec<_>>()
+            .into_iter()
+    }
+
+    fn is_run(r: &Result<Invocation, String>) -> bool {
+        matches!(r, Ok(Invocation::Run))
+    }
+
+    #[test]
+    fn no_arguments_is_the_daemon() {
+        // The common case, and the one that must never print help and exit:
+        // a service manager starts this with no arguments.
+        assert!(is_run(&parse_args(args(&[]))));
+    }
+
+    #[test]
+    fn help_is_recognised_in_both_spellings() {
+        assert!(matches!(
+            parse_args(args(&["--help"])),
+            Ok(Invocation::Help)
+        ));
+        assert!(matches!(parse_args(args(&["-h"])), Ok(Invocation::Help)));
+    }
+
+    #[test]
+    fn version_is_recognised_in_both_spellings() {
+        assert!(matches!(
+            parse_args(args(&["--version"])),
+            Ok(Invocation::Version)
+        ));
+        assert!(matches!(parse_args(args(&["-V"])), Ok(Invocation::Version)));
+    }
+
+    #[test]
+    fn an_unknown_flag_is_an_error_not_a_daemon_start() {
+        // Silently starting when the user asked for something else turns a typo
+        // into a mystery, and the daemon grabs /dev/uhid on the way.
+        assert!(parse_args(args(&["--nonsense"])).is_err());
+        assert!(parse_args(args(&["nonsense"])).is_err());
+        assert!(parse_args(args(&["-x"])).is_err());
+    }
+
+    #[test]
+    fn help_beats_run_when_both_could_apply() {
+        // `grunt --help` must print help rather than starting, so the terminal
+        // invocation wins regardless of order.
+        assert!(matches!(
+            parse_args(args(&["--help", "--version"])),
+            Ok(Invocation::Help)
+        ));
+    }
+
+    #[test]
+    fn an_unknown_flag_is_rejected_even_alongside_a_known_one() {
+        assert!(parse_args(args(&["--help", "--bogus"])).is_err());
+    }
+
+    #[test]
+    fn the_help_text_names_the_endpoint_variable() {
+        // The one piece of configuration, and the thing a user who skips the
+        // README most needs to find. A help text that omits it sends them to the
+        // source.
+        assert!(HELP.contains("GRUNT_PHONE_ENDPOINT"));
+        assert!(HELP.contains("--help"));
     }
 }

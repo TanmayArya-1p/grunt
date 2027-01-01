@@ -154,23 +154,31 @@ Being straight about this matters more than the table:
 
 ## Install
 
-### The phone
+Two halves: the app on your phone, and the daemon on your laptop. The phone goes
+first, because the laptop needs the address the phone is serving on.
 
-Build and install the app:
+### 1. The phone
+
+Download the APK from [Releases](https://github.com/TanmayArya-1p/grunt/releases)
+and open it. Android will warn about installing from an unknown source, which is
+expected for anything not from the Play Store.
+
+Or build it yourself:
 
 ```sh
 cd gruntd
 ./gradlew :app:assembleDebug
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r -d app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Open it. It walks you through the two things it needs — notifications, and
-optionally a fingerprint — then starts listening. The Devices screen shows the
-address your laptop needs.
+Open the app. It walks through the two things it needs — notifications, and
+optionally a fingerprint — then starts listening. **Note the address under
+"Serving at" on the Devices screen.** The laptop needs it.
 
-### The laptop
+### 2. The laptop
 
-One command:
+Needs a Rust toolchain; the installer will offer to set one up if you do not have
+one.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/TanmayArya-1p/grunt/main/install.sh | bash
@@ -185,23 +193,39 @@ bash install.sh
 ```
 
 It builds the daemon, installs it to `~/.local/bin`, grants access to
-`/dev/uhid` with a udev rule, and logs everything to
-`~/.local/state/grunt/install.log`.
+`/dev/uhid`, and logs everything to `~/.local/state/grunt/install.log`.
 
-The address it needs is on the phone's Devices screen, under **Serving at**.
-Copy it from there.
-
-Then run it:
+Give it the address from step 1:
 
 ```sh
-GRUNT_PHONE_ENDPOINT=http://100.x.y.z:50051 grunt
+echo http://100.x.y.z:50051 > ~/.local/state/grunt/endpoint
 ```
 
-#### One installer for both jobs
+### 3. Run it
 
-Browsers, ssh and `sudo` all use the same phone, tailnet and daemon, so one
-script sets up all three. Installing them separately means finding out at a
-`sudo` prompt that the second half was never done.
+In the foreground, to see what happens:
+
+```sh
+GRUNT_PHONE_ENDPOINT=$(cat ~/.local/state/grunt/endpoint) grunt
+```
+
+Or as a background service that starts at login:
+
+```sh
+bash install.sh --systemd
+```
+
+**Log out and back in once** after installing, so the `uhid` group takes effect.
+Until then the daemon cannot open `/dev/uhid`.
+
+Check it is visible to your tools:
+
+```sh
+./probe-discovery.sh     # can libfido2 see the device?
+fido2-token -L           # lists it, if the above passed
+```
+
+#### Installer flags
 
 | Flag | Effect |
 | --- | --- |
@@ -215,7 +239,9 @@ script sets up all three. Installing them separately means finding out at a
 Re-running upgrades in place. It reuses the checkout and keeps your endpoint, so
 it is safe to run again after a `git pull`.
 
-For `sudo`, `libpam-u2f` has to be present:
+### 4. `sudo` (optional)
+
+Install `libpam-u2f` first:
 
 ```sh
 sudo apt install libpam-u2f     # Debian, Ubuntu
@@ -228,17 +254,25 @@ Then:
 bash install.sh --sudo
 ```
 
-**Read [`docs/PAM-SUDO.md`](docs/PAM-SUDO.md) first.** The script keeps your
-password as a fallback, never writes `nouserok`, and refuses to run without a
-root shell already open, so a mistake is recoverable rather than a lockout. It
-is still a change to `/etc/pam.d/sudo`, and that file can lock you out of
-`sudo`, `su` and login at once.
+**Read [`docs/PAM-SUDO.md`](docs/PAM-SUDO.md) before you do this.** The script
+keeps your password as a fallback, never writes `nouserok`, and refuses to run
+without a root shell already open, so a mistake is recoverable rather than a
+lockout. It is still a change to `/etc/pam.d/sudo`, and that file can lock you
+out of `sudo`, `su` **and login at once**.
 
-After configuring `sudo`, test it in a **new terminal**, with a root shell open
-in another:
+Test it in a **new terminal**, with a root shell open in another:
 
 ```sh
 sudo -k; sudo true
+```
+
+Expected: a prompt on your phone. Approve it and `sudo` proceeds. If the phone is
+unreachable, you get the password prompt after about a second.
+
+To undo it at any point:
+
+```sh
+sudo sed -i '/pam_u2f/d' /etc/pam.d/sudo
 ```
 
 ## Using it
@@ -247,6 +281,10 @@ sudo -k; sudo true
 
 Nothing to configure. Chrome and Firefox both see the virtual device as a
 normal `/dev/hidrawN` and use it for WebAuthn automatically.
+
+To try it, [`tools/webauthn-probe.html`](tools/webauthn-probe.html) is a minimal
+page that registers and signs. Serve it over `http://localhost`, because WebAuthn
+requires a secure context and `localhost` is the one exception to the HTTPS rule.
 
 ### With SSH
 

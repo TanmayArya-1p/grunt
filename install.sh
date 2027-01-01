@@ -500,8 +500,16 @@ esac
 # ----------------------------------------------------------------- verify
 step "Verifying"
 
-if "$BIN_DIR/grunt" --help >/dev/null 2>&1 || [[ $? -eq 1 ]]; then
-  ok "the binary runs"
+# `--version` rather than `--help`, and a timeout either way.
+#
+# The previous check was `grunt --help >/dev/null 2>&1 || [[ $? -eq 1 ]]`, which
+# had two faults. `$?` inside `[[ ]]` is the exit status of the *test* that just
+# ran, not of the binary, so the fallback never meant what it looked like. And
+# `--help` did not exist: the binary ignored it and started the daemon, so the
+# check hung until something killed it and then reported every working install as
+# broken. `--version` prints and exits.
+if timeout 10 "$BIN_DIR/grunt" --version >/dev/null 2>&1; then
+  ok "$("$BIN_DIR/grunt" --version 2>/dev/null || echo 'the binary runs')"
 else
   warn "the binary did not run cleanly; check $LOG_FILE"
 fi
