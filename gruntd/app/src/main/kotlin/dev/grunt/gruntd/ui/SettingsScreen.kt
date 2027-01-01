@@ -1,6 +1,11 @@
 package dev.grunt.gruntd.ui
 
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.RadioButtonDefaults
 import dev.grunt.gruntd.ApprovalMode
 import androidx.compose.foundation.background
@@ -60,6 +65,9 @@ fun SettingsScreen(
     val serverStatus by vm.serverStatus.collectAsState()
     val devices by vm.settings.devices.collectAsState()
 
+    // Set when the user picks "None", which is confirmed before it applies.
+    var pendingAutoMode by remember { mutableStateOf(false) }
+
     Column(
         Modifier
             .fillMaxWidth()
@@ -67,20 +75,20 @@ fun SettingsScreen(
             .padding(t.s4),
     ) {
         // ------------------------------------------------------------- approval
-        SectionHeader("Approval")
+        SectionHeader(
+            "Approval",
+            trailing = {
+                // The mode, stated as the section's own state rather than as a
+                // banner repeating the option text below it. The banner said
+                // "a shake is checked by this app" directly above an option that
+                // already says so, in the loudest element on the page.
+                Pill(
+                    mode.label,
+                    if (mode == ApprovalMode.BIOMETRIC) t.ok else t.warn,
+                )
+            },
+        )
         VSpace(3)
-
-        if (mode != ApprovalMode.BIOMETRIC) {
-            Notice(
-                if (mode == ApprovalMode.AUTO) {
-                    "Signatures are granted without asking."
-                } else {
-                    "A shake is checked by this app, not by the phone's hardware."
-                },
-                color = t.warn,
-            )
-            VSpace(3)
-        }
 
         Panel {
             Column {
@@ -88,11 +96,78 @@ fun SettingsScreen(
                     ModeOption(
                         mode = option,
                         selected = option == mode,
-                        onSelect = { vm.settings.setApprovalMode(option) },
+                        onSelect = {
+                            // Turning approvals off is a one-tap move from
+                            // hardware-bound keys to open signing, and
+                            // ApprovalMode calls it "for unattended use only".
+                            // Confirmed, because it is the one setting here
+                            // whose consequence is not visible from the tap.
+                            if (option == ApprovalMode.AUTO && mode != ApprovalMode.AUTO) {
+                                pendingAutoMode = true
+                            } else {
+                                vm.settings.setApprovalMode(option)
+                            }
+                        },
                     )
                     if (index != ApprovalMode.entries.lastIndex) Rule()
                 }
             }
+        }
+
+        // The derived fact, not a restatement of the option text. Each of these
+        // says what is true of this phone right now, which is what the user
+        // needs; the option descriptions above already say what each mode means.
+        if (mode != ApprovalMode.BIOMETRIC) {
+            VSpace(3)
+            Text(
+                when (mode) {
+                    ApprovalMode.SHAKE -> "This phone signs without hardware verification."
+                    else -> "Anyone on your tailnet can sign without you."
+                },
+                color = t.warn,
+                fontSize = 15.sp,
+                lineHeight = 21.sp,
+            )
+        }
+
+        if (pendingAutoMode) {
+            AlertDialog(
+                onDismissRequest = { pendingAutoMode = false },
+                title = { Text("Sign without asking?", color = t.ink) },
+                text = {
+                    Column {
+                        Text(
+                            "Every signature would be granted immediately, to " +
+                                "anyone who can reach this phone on your tailnet.",
+                            color = t.inkSoft,
+                            fontSize = 16.sp,
+                            lineHeight = 22.sp,
+                        )
+                        VSpace(2)
+                        Text(
+                            "Existing keys are not hardware-bound, so nothing " +
+                                "below this app can refuse a request it allows.",
+                            color = t.warn,
+                            fontSize = 15.sp,
+                            lineHeight = 21.sp,
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        vm.settings.setApprovalMode(ApprovalMode.AUTO)
+                        pendingAutoMode = false
+                    }) {
+                        Text("Allow", color = t.danger)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingAutoMode = false }) {
+                        Text("Cancel", color = t.accent)
+                    }
+                },
+                containerColor = t.surface,
+            )
         }
 
         if (!biometricsEnrolled && mode == ApprovalMode.BIOMETRIC) {
@@ -129,6 +204,11 @@ fun SettingsScreen(
         // Discrete stops rather than a continuous slider. The setting has a
         // security consequence, and a smooth 0-60 range put "off" and "an hour
         // of silent signatures" on one axis with no break and no friction.
+        //
+        // Labelled "Every time", not "Off". "Off" reads as "disable the
+        // feature" when it means the opposite: prompt for every signature, which
+        // is the most secure setting here. The caption below disagreed with the
+        // pill about its own polarity.
         val stops = listOf(0, 5, 15, 60)
         Row(horizontalArrangement = Arrangement.spacedBy(t.s2)) {
             stops.forEach { minutes ->
@@ -145,10 +225,10 @@ fun SettingsScreen(
                             RoundedCornerShape(t.radius),
                         )
                         .clickable { vm.settings.setCacheWindowMinutes(minutes) }
-                        .padding(horizontal = t.s4, vertical = t.s2),
+                        .padding(horizontal = t.s2, vertical = t.s2),
                 ) {
                     Text(
-                        if (minutes == 0) "Off" else "${minutes}m",
+                        if (minutes == 0) "Always" else "${minutes}min",
                         color = if (selected) t.accent else t.inkSoft,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
@@ -159,12 +239,16 @@ fun SettingsScreen(
 
         VSpace(3)
         // Says what the current value means, rather than describing the
-        // mechanism. "15 minutes" is not self-explanatory.
+        // mechanism. "15 minutes" is not self-explanatory, and the old wording
+        // ("the same site") hid the part with a security consequence: the grant
+        // is per relying party and does not slide, so after one approval you hold
+        // independent standing grants on unrelated sites.
         Text(
             when (cacheMinutes) {
-                0 -> "Every signature asks for your fingerprint."
-                else -> "After you approve once, signatures for the same site " +
-                    "for the next $cacheMinutes minutes do not ask again."
+                0 -> "Every signature needs a fresh approval, every time."
+                else -> "One approval covers every signature for that site for " +
+                    "$cacheMinutes minutes, counted from the approval. " +
+                    "Other sites still ask."
             },
             color = t.inkSoft,
             fontSize = 15.sp,
@@ -226,49 +310,6 @@ fun SettingsScreen(
 }
 
 private fun dev0Port(port: Int?): String = (port ?: 50051).toString()
-
-/**
- * A horizontally scrollable set of choices.
- *
- * A segmented control rather than a dropdown: with two or three options, seeing
- * them all is faster than opening a menu.
- */
-@Composable
-private fun ChoiceRow(
-    label: String,
-    options: List<Pair<String, String>>,
-    selected: String,
-    onSelect: (String) -> Unit,
-) {
-    val t = LocalGruntTokens.current
-    Column {
-        Text(label, color = t.inkSoft, fontSize = 16.sp)
-        VSpace(2)
-        Row(horizontalArrangement = Arrangement.spacedBy(t.s2)) {
-            options.forEach { (value, display) ->
-                val isSelected = value == selected
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(t.radius))
-                        .background(if (isSelected) t.accent else Color.Transparent)
-                        .border(
-                            1.dp,
-                            if (isSelected) t.accent else t.line,
-                            RoundedCornerShape(t.radius),
-                        )
-                        .clickable { onSelect(value) }
-                        .padding(horizontal = t.s4, vertical = t.s2),
-                ) {
-                    Text(
-                        display,
-                        color = if (isSelected) t.onAccent else t.inkSoft,
-                        fontSize = 16.sp,
-                    )
-                }
-            }
-        }
-    }
-}
 
 /** A switch with a label and an explanatory line. */
 @Composable
