@@ -106,27 +106,35 @@ if printf '%s' "$listing" | grep -qi "$EXPECTED_VID_PID"; then
   green "✓ libfido2 sees the device"
   printf '%s\n' "$listing" | grep -i "$EXPECTED_VID_PID" | sed 's/^/    /'
 
-  # Ask it to complete a CTAPHID INIT round trip. This is the check that
-  # matters: enumeration can succeed while the protocol does not, and the
-  # caps byte is what decides whether clients use CTAP2 or fall back to U2F.
+  # Ask it to complete a CTAPHID INIT round trip.
+  #
+  # The caps line here is NOT the CTAPHID INIT capability byte, and reading it
+  # as one produces a false alarm. It is `fido_dev_flags(dev)`, a client-side
+  # hint that is only populated after libfido2 has probed for CTAP2, so it reads
+  # zero on the first look at a perfectly good device. It is also always zero
+  # for a plain HID token, including a real YubiKey.
+  #
+  # The check that means something is that the command answers at all: a device
+  # that completes INIT is one libfido2 will use. The caps byte itself is pinned
+  # by a unit test in grunt/tests/ctaphid_contract.rs, which is the right place
+  # for it, because it can read the actual response rather than a cached hint.
   node="$(printf '%s' "$listing" | grep -i "$EXPECTED_VID_PID" | head -1 | cut -d: -f1)"
   if [[ -n "$node" ]]; then
     info="$(timeout 10 fido2-token -I "$node" 2>&1 || true)"
-    caps="$(printf '%s' "$info" | grep -i '^caps:' || true)"
-
-    if [[ -n "$caps" ]]; then
-      green "✓ $caps"
-      if printf '%s' "$caps" | grep -qi 'cbor'; then
-        dim "  CBOR is advertised, so clients use CTAP2, which is what grunt"
-        dim "  implements. This is the bit that decides whether sudo works."
-      else
-        red "× CBOR is not advertised"
-        dim "  Clients will fall back to CTAP1/U2F, which grunt does not"
-        dim "  implement. The CTAPHID INIT caps byte is wrong; see"
-        dim "  docs/design/DECISIONS.md."
-        printf '\n'
-        exit 1
+    if printf '%s' "$info" | grep -qi '^proto:'; then
+      green "✓ the device answers CTAPHID INIT"
+      printf '%s\n' "$info" | grep -iE '^(proto|major|minor|caps):' | sed 's/^/    /'
+      caps="$(printf '%s' "$info" | grep -i '^caps:' || true)"
+      if [[ -n "$caps" ]]; then
+        dim "  (the caps line is a client-side hint and reads 0 until libfido2"
+        dim "   has probed; it is not the INIT capability byte. The byte that"
+        dim "   matters is pinned by grunt/tests/ctaphid_contract.rs.)"
       fi
+    else
+      red "× the device is enumerated but did not answer INIT"
+      printf '%s\n' "$info" | sed 's/^/    /'
+      printf '\n'
+      exit 1
     fi
   fi
 
