@@ -11,10 +11,10 @@ an app signed with a different key, so every existing user has to uninstall and
 reinstall, which for this app means losing their passkey registrations. It is the
 cheap case for a pure Kotlin app, so decide now rather than after.
 
-**Run F-Droid's scanner on a release APK.** The one risk the inclusion research
-could not close. If any gRPC, OkHttp or protobuf class matches their SUSS
-database, their CI build fails and the submission is rejected. Everything else in
-their requirements has been checked against their live docs.
+~~**Run F-Droid's scanner on a release APK.**~~ **Done.** `fdroid scanner` exits
+0 against the release APK, so no gRPC, OkHttp or protobuf class matches their
+SUSS database. `fdroid lint` also passes, and `fdroid rewritemeta` produces no
+diff, which their CI enforces.
 
 ## F-Droid submission
 
