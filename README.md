@@ -396,8 +396,14 @@ TEE-backed: hardware, non-exportable, but not a physically separate chip.
 mode cannot sign under another, so switching modes means re-registering with
 every site.
 
-**The app is not on F-Droid yet.** Metadata and the store listing are written and
-in the repository; the submission has not been filed. See [`fdroid/`](fdroid/).
+**The app is not in any store.** There is no Play listing, no F-Droid listing,
+and no Obtainium recipe. Install it from the releases page.
+
+F-Droid was investigated and dropped. Their inclusion policy asks for six months
+of public development, and this is newer than that. The prepared submission is
+kept under [`docs/design/fdroid/`](docs/design/fdroid/) along with the reasoning,
+because the work is sound and worth resuming if the project outgrows the
+objection.
 
 ## Licence
 

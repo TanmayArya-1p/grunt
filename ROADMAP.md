@@ -5,30 +5,31 @@ project and the list is mostly so that decisions do not have to be re-derived.
 
 ## Before releasing
 
-**Decide on reproducible builds, before the first release.** F-Droid does not
-require them, but switching later is not really possible: Android will not update
-an app signed with a different key, so every existing user has to uninstall and
-reinstall, which for this app means losing their passkey registrations. It is the
-cheap case for a pure Kotlin app, so decide now rather than after.
+**Decide on reproducible builds and a signing key, before the first release.**
+Android will not update an app signed with a different key, so switching later
+means every existing user uninstalls and reinstalls, which for this app means
+losing their passkey registrations. It is the cheap case for a pure Kotlin app.
+Decide now rather than after.
 
-~~**Run F-Droid's scanner on a release APK.**~~ **Done.** `fdroid scanner` exits
-0 against the release APK, so no gRPC, OkHttp or protobuf class matches their
-SUSS database. `fdroid lint` also passes, and `fdroid rewritemeta` produces no
-diff, which their CI enforces.
+## F-Droid: decided against
 
-## F-Droid submission
+Investigated and dropped. Their inclusion policy asks for six months of public
+development, and this project is newer than that.
 
-Metadata and the store listing are written and in `fdroid/` and `fastlane/`. To
-finish:
+The submission was prepared and passes their tooling: `fdroid lint` and
+`fdroid rewritemeta` are clean, and `fdroid scanner` exits 0 on the release APK,
+meaning no gRPC, OkHttp or protobuf class matches their non-free signature
+database. All of it is archived under
+[`docs/design/fdroid/`](docs/design/fdroid/), with a `check.sh` that re-runs the
+three gates if this is ever revisited.
 
-- [ ] Run the local dry run: `fdroid readmeta`, `rewritemeta`,
-      `checkupdates --allow-dirty`, `lint`, `build` in their buildserver image.
-- [ ] Check whether `androidx.biometric` has a stable release, and move off
-      `1.2.0-alpha05` if so. No rule against alpha dependencies, but it removes
-      an argument at no cost.
-- [ ] The inclusion policy asks for six months of public development unless the
-      app has users or the author maintains other F-Droid apps. Have an answer
-      ready.
+What is worth keeping regardless of the decision:
+
+- `fastlane/metadata/android/en-US/` is the standard Android store listing
+  format. It works for Play, Obtainium and F-Droid alike, and the app should
+  have it either way.
+- The application ID was changed to `me.onetincan.grunt` so it stems from a
+  domain the project owns. That is a general good, not an F-Droid requirement.
 
 ## App
 
