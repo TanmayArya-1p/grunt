@@ -1,37 +1,49 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="500" viewBox="0 0 1024 500" role="img" aria-label="grunt — a passkey in your phone's trusted hardware">
   <!--
-    F-Droid feature graphic, 1024x500. Type-led and minimal.
+    F-Droid feature graphic, 1024x500. Type-led and minimal, on white.
 
     One idea, sized to survive the thumbnail. A store banner is usually seen at
     roughly 300px wide in a list, so anything under about 40px in this canvas is
-    unreadable there: it is decoration pretending to be information. That is why
-    there is no phone mock and no paragraph. An earlier draft tried to show the
-    product and produced a diagram that was legible at full size and illegible
-    at thumbnail size, which is the worst of both.
+    unreadable there: decoration pretending to be information. That is why there
+    is no phone mock and no paragraph.
 
-    So: the wordmark is the hero, the claim is one line, and the mascot is a
-    mark rather than a portrait.
+    ---------------------------------------------------------------------------
+    STYLE
+    ---------------------------------------------------------------------------
+    The app is Chirpy (dark). Chirpy has no light scheme, so rather than hand-mix
+    a white version of a dark palette — which is how a design system quietly
+    stops being one — this uses `quiet` from the same library
+    (~/designs/quiet/tokens.css): light mode, one electric blue, same calm
+    single-accent character. Values below are that style's tokens verbatim.
 
-    RENDER NOTE — the typeface is named, not embedded. "AnnotationM NF" is
-    AnnotationMono, the face in res/font/annotation_mono_*.ttf and therefore the
-    face of every screen in the app. The renderer must have it installed:
+      canvas   #fbfbfc   quiet --bg
+      ink      #0a0b0d   quiet --ink
+      soft     #2b2f36   quiet --ink-soft
+      muted    #6b7280   quiet --muted
+      line     #e5e7eb   quiet --line
+      accent   #2f5bff   quiet --accent
+
+    The mascot plate is grunt_plate (#4A6FA5), unchanged from the launcher icon
+    and the app header. It is used here rather than on the dark banner because
+    the artwork carries a white sticker outline: on white it needs the plate to
+    hold its edge, and the plate is already the app's own solution to this.
+
+    ---------------------------------------------------------------------------
+    RENDER
+    ---------------------------------------------------------------------------
+    The typeface is the app's own face, named rather than embedded: "AnnotationM
+    NF" is AnnotationMono, what res/font/annotation_mono_*.ttf ships and what
+    every screen is set in. The renderer must have it installed:
 
         cp gruntd/app/src/main/res/font/annotation_mono_*.ttf ~/.local/share/fonts/
         fc-cache -f
 
-    Then, and this matters:
+    Then:
 
         magick -background none featureGraphic.svg featureGraphic.png
 
     Do NOT pass `-resize WxH!`. It force-scales a render that is already the
-    right size and produces text far larger than specified.
-
-    Colours are Chirpy tokens (~/designs/chirpy/tokens.css): #1b1b1e canvas,
-    #8ab4f8 the single accent, #cccccc and #afb0b1 for text, #2c2d2d hairlines.
-    The mascot plate is grunt_plate (#4A6FA5), the launcher icon's own
-    background: the artwork carries a white sticker outline that reads as a white
-    halo against this near-black canvas, and the plate is how the app already
-    solves that.
+    right size, producing text about three times too large.
   -->
 
   <defs>
@@ -40,30 +52,31 @@
     </style>
   </defs>
 
-  <rect width="1024" height="500" fill="#1b1b1e" />
+  <rect width="1024" height="500" fill="#fbfbfc" />
 
   <!-- ------------------------------------------------------------- mark -->
+  <!-- The plate holds the artwork's white outline against a white canvas. -->
   <rect x="64" y="96" width="104" height="104" rx="24" fill="#4A6FA5" />
   <image href="docs/logo.svg" x="71" y="103" width="90" height="90" />
 
   <!-- --------------------------------------------------------- wordmark -->
   <!-- The hero, and the only place the accent is used at full strength. -->
-  <text x="200" y="186" class="mono" font-size="124" font-weight="700" fill="#8ab4f8">grunt</text>
+  <text x="200" y="186" class="mono" font-size="124" font-weight="700" fill="#2f5bff">grunt</text>
 
   <!-- ------------------------------------------------------------ claim -->
   <!-- One line, stating the novelty rather than the category: "passkey
        authenticator" describes several projects; the trusted hardware is the
-       claim. Positioned inside the central safe area so a crop cannot eat it. -->
-  <text x="204" y="248" class="mono" font-size="29" fill="#cccccc">A passkey in your phone's trusted hardware</text>
+       claim. Inside the central safe area, so a crop cannot eat it. -->
+  <text x="204" y="248" class="mono" font-size="29" fill="#0a0b0d">A passkey in your phone's trusted hardware</text>
 
   <!-- ------------------------------------------------------------- rule -->
-  <!-- The style's structural device, and the only thing dividing the banner. -->
-  <line x1="64" y1="330" x2="960" y2="330" stroke="#2c2d2d" stroke-width="1" />
+  <!-- The only thing dividing the banner, and the style's structural device. -->
+  <line x1="64" y1="330" x2="960" y2="330" stroke="#e5e7eb" stroke-width="1" />
 
   <!-- ------------------------------------------------------------ footer -->
   <!-- Three facts, in columns so no two can collide at any width, each short
        enough to read at thumbnail size. -->
-  <text x="64" y="384" class="mono" font-size="21" fill="#afb0b1">WebAuthn · SSH · sudo</text>
-  <text x="512" y="384" class="mono" font-size="21" fill="#afb0b1" text-anchor="middle">Keys stay in the phone</text>
-  <text x="960" y="384" class="mono" font-size="21" fill="#868686" text-anchor="end">MIT · Linux + Android</text>
+  <text x="64" y="384" class="mono" font-size="21" fill="#2b2f36">WebAuthn · SSH · sudo</text>
+  <text x="512" y="384" class="mono" font-size="21" fill="#2b2f36" text-anchor="middle">Keys stay in the phone</text>
+  <text x="960" y="384" class="mono" font-size="21" fill="#6b7280" text-anchor="end">MIT · Linux + Android</text>
 </svg>
