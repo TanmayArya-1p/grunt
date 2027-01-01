@@ -7,7 +7,7 @@ applied on this machine.** Nothing here is load-bearing until you run it.
 
 ```sh
 sudo apt install libpam-u2f
-sudo ./setup-pam-u2f.sh
+bash install.sh --sudo
 ```
 
 Then `sudo` accepts either a phone approval or your password. The password
@@ -76,7 +76,7 @@ credential per-host: rename the laptop and the existing registration silently
 stops matching. It fails at the worst moment, at a `sudo` prompt, and looks like
 a broken key.
 
-`setup-pam-u2f.sh` pins it to `pam://grunt` instead. The tradeoff, stated
+The installer pins it to `pam://grunt` instead. The tradeoff, stated
 honestly:
 
 | | Pinned (`pam://grunt`) | Default (`pam://$HOSTNAME`) |

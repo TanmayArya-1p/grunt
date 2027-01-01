@@ -250,14 +250,31 @@ if [[ -e /dev/uhid ]]; then
   RULE_DST="/etc/udev/rules.d/90-grunt.rules"
   if [[ -f "$RULE_SRC" ]]; then
     if [[ -n "$SUDO" ]]; then
+      # Every privileged step is guarded rather than left to `set -e`.
+      #
+      # Unguarded, a failed `sudo` — no TTY, a cancelled prompt, a password
+      # timeout — aborted the whole script, so everything after this point
+      # silently never ran. That included the entire sudo configuration, which is
+      # the second half of the install, and the summary the user reads. An
+      # install that stops half way without saying so is worse than one that
+      # fails outright.
+      udev_ok=true
       $SUDO modprobe uhid 2>/dev/null || true
-      getent group uhid >/dev/null || $SUDO groupadd --system uhid
-      $SUDO install -m 0644 "$RULE_SRC" "$RULE_DST"
-      $SUDO usermod -aG uhid "$(id -un)"
-      $SUDO udevadm control --reload-rules
+      getent group uhid >/dev/null || $SUDO groupadd --system uhid || udev_ok=false
+      $SUDO install -m 0644 "$RULE_SRC" "$RULE_DST" || udev_ok=false
+      $SUDO usermod -aG uhid "$(id -un)" || udev_ok=false
+      $SUDO udevadm control --reload-rules || udev_ok=false
       $SUDO udevadm trigger --sysname-match=uhid --action=add 2>/dev/null || true
-      ok "installed $RULE_DST"
-      NEEDS_RELOGIN=true
+
+      if [[ "$udev_ok" == true ]]; then
+        ok "installed $RULE_DST"
+        NEEDS_RELOGIN=true
+      else
+        warn "could not install the udev rule; the daemon will not be able to"
+        warn "open /dev/uhid until you do, as root:"
+        info "  install -m 0644 $RULE_SRC $RULE_DST"
+        info "  groupadd --system uhid; usermod -aG uhid $(id -un)"
+      fi
     else
       warn "skipped: needs root"
     fi
@@ -339,6 +356,12 @@ fi
 
 setup_sudo() {
   step "Configuring sudo"
+
+  # NOTE on `set -e`: this function is only ever called as `setup_sudo || warn`,
+  # which disables `set -e` for its whole body. So a failing `sudo` here returns
+  # non-zero and reports, rather than aborting the install. That is intended, but
+  # it means failures inside must be checked explicitly — there is no automatic
+  # trap door.
 
   if ! command -v pamu2fcfg >/dev/null 2>&1; then
     warn "libpam-u2f is not installed"

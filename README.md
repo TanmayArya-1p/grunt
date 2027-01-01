@@ -154,8 +154,10 @@ bash install.sh
 
 It builds the daemon, installs it to `~/.local/bin`, grants access to
 `/dev/uhid` with a udev rule, and logs everything to
-`~/.local/state/grunt/install.log`. Add `--systemd` to run it as a user service
-that starts at login.
+`~/.local/state/grunt/install.log`.
+
+The address it needs is on the phone's Devices screen, under **Serving at**.
+Copy it from there.
 
 Then run it:
 
@@ -163,7 +165,49 @@ Then run it:
 GRUNT_PHONE_ENDPOINT=http://100.x.y.z:50051 grunt
 ```
 
-The address is on the phone's Devices screen. Copy it from there.
+#### One installer for both jobs
+
+Browsers, ssh and `sudo` all use the same phone, tailnet and daemon, so one
+script sets up all three. Installing them separately means finding out at a
+`sudo` prompt that the second half was never done.
+
+| Flag | Effect |
+| --- | --- |
+| *(none)* | Asks whether to configure `sudo`, if `libpam-u2f` is installed |
+| `--sudo` | Configure `sudo` as well, without asking |
+| `--no-sudo` | Only the virtual device. Browsers and ssh, no `sudo` |
+| `--systemd` | Run the daemon as a user service that starts at login |
+| `-y` | Take the defaults; do not prompt |
+| `--uninstall` | Remove the daemon, the udev rule and the `sudo` line |
+
+Re-running upgrades in place. It reuses the checkout and keeps your endpoint, so
+it is safe to run again after a `git pull`.
+
+For `sudo`, `libpam-u2f` has to be present:
+
+```sh
+sudo apt install libpam-u2f     # Debian, Ubuntu
+sudo dnf install pam-u2f        # Fedora
+```
+
+Then:
+
+```sh
+bash install.sh --sudo
+```
+
+**Read [`docs/PAM-SUDO.md`](docs/PAM-SUDO.md) first.** The script keeps your
+password as a fallback, never writes `nouserok`, and refuses to run without a
+root shell already open, so a mistake is recoverable rather than a lockout. It
+is still a change to `/etc/pam.d/sudo`, and that file can lock you out of
+`sudo`, `su` and login at once.
+
+After configuring `sudo`, test it in a **new terminal**, with a root shell open
+in another:
+
+```sh
+sudo -k; sudo true
+```
 
 ## Using it
 
@@ -182,15 +226,12 @@ ssh -i ~/.ssh/id_ed25519_sk you@host
 
 ### With `sudo`
 
-```sh
-sudo apt install libpam-u2f
-sudo ./setup-pam-u2f.sh
-```
+Setup is covered above; the short version is `bash install.sh --sudo`. Once it
+is done, `sudo` accepts a phone approval **or** your password.
 
-`sudo` then accepts a phone approval **or** your password. The password never
-goes away: `pam_u2f` is installed as `sufficient`, so any failure falls through
-to `pam_unix` below it. A phone that is flat, asleep, or off the tailnet costs
-you one touch attempt and then you type your password.
+The password never goes away. `pam_u2f` is installed as `sufficient`, so any
+failure falls through to `pam_unix` below it: a phone that is flat, asleep, or
+off the tailnet costs you one touch attempt and then you type your password.
 
 Two things this deliberately does not do:
 
@@ -288,7 +329,6 @@ gruntd/         the phone app (Kotlin, Compose)
 proto/          the wire contract, compiled by both
 udev/           the rule that grants /dev/uhid
 docs/           testing notes, the PAM guide, and design research
-setup-pam-u2f.sh    configure sudo to accept the phone
 probe-discovery.sh  check that libfido2 can see the device
 PLAN.md         requirements and the designs that were rejected
 ARCHITECTURE.md what each component does
@@ -307,7 +347,7 @@ Honest gaps:
 - **The `sudo` configuration is written but not applied here.** The script is
   tested and shellcheck-clean, and the code path is covered, but `libpam-u2f`
   is not installed on the development machine, so nobody has actually run
-  `sudo` through the phone. Treat `setup-pam-u2f.sh` as reviewed, not proven.
+  `sudo` through the phone. Treat the `--sudo` path as reviewed, not proven.
 - **mTLS is not implemented.** The transport is plaintext, protected only by
   being on your tailnet. Anything on that tailnet can reach the daemon.
 - **The phone has no StrongBox support on many devices**, including the one this

@@ -11,7 +11,7 @@ Status: **built, except the PAM configuration** — see "What was built" below.
 | CTAP1 refused with `0x6D00` | Done, `AuthenticatorDispatcher` on the phone |
 | Fast failure for an unreachable phone | Done, 1 s connect budget, `GrpcPhone::reachable()` |
 | Honest approval screen for `pam://` | Done, `RelyingParty` classifies the identifier |
-| PAM setup script | Written, `setup-pam-u2f.sh`, shellcheck clean |
+| PAM setup script | Written, `install.sh --sudo`, shellcheck clean |
 | PAM configuration applied | **Not applied.** `libpam-u2f` is not installed here |
 
 Decisions taken on the two open questions, since they were blocking:
