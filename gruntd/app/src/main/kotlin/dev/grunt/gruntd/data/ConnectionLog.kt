@@ -65,17 +65,31 @@ data class ConnectionEvent(
 /**
  * Connection history, per device.
  *
- * In memory only, and bounded. This is a diagnostic aid: it answers "did that
- * check actually run, and what did it say" without leaving the app, which
- * matters because the failure is usually on the other machine and the phone is
- * what the user is holding.
+ * Bounded. This is a diagnostic aid: it answers "did that check actually run,
+ * and what did it say" without leaving the app, which matters because the
+ * failure is usually on the other machine and the phone is what the user is
+ * holding.
  *
- * Deliberately not persisted. A connection log that survives restarts invites
- * being treated as an audit trail, and it is not one.
+ * ## Persisted, but not an audit trail
+ *
+ * It used to be in memory only, on the reasoning that a log which survives
+ * restarts invites being treated as an audit trail. That reasoning lost to the
+ * practical case: the moment you most need the log is after a failed login, and
+ * a failed login is exactly when you force-stop the app, retry, and lose the
+ * evidence. A diagnostic that vanishes when you go looking for it is not one.
+ *
+ * It is still not an audit log, and the UI says so rather than being coy about
+ * it: entries are capped, they record connection *checks* rather than every
+ * request the daemon served, and the whole file is deleted with the app. The
+ * approvals list on the device screen is the record of what was actually signed.
  */
-class ConnectionLog {
+class ConnectionLog(private val store: ConnectionLogStore? = null) {
 
-    private val byDevice = MutableStateFlow<Map<String, List<ConnectionEvent>>>(emptyMap())
+    private val byDevice = MutableStateFlow<Map<String, List<ConnectionEvent>>>(
+        // Load synchronously: the log is small, and a screen that renders empty
+        // and then fills in flickers for no benefit.
+        store?.load() ?: emptyMap(),
+    )
 
     /** All events for a device, newest first. */
     fun events(deviceId: String): StateFlow<Map<String, List<ConnectionEvent>>> = byDevice.asStateFlow()
@@ -91,17 +105,22 @@ class ConnectionLog {
         val current = byDevice.value
         val forThis = current[deviceId] ?: emptyList()
         // Newest first, so the detail view reads top-down without reversing.
-        byDevice.value = current + (deviceId to (listOf(event) + forThis).take(MAX_PER_DEVICE))
+        val next = current + (deviceId to (listOf(event) + forThis).take(MAX_PER_DEVICE))
+        byDevice.value = next
+        store?.save(next)
     }
 
     /** Forget one device's history, e.g. when it is removed. */
     fun clear(deviceId: String) {
-        byDevice.value = byDevice.value - deviceId
+        val next = byDevice.value - deviceId
+        byDevice.value = next
+        store?.save(next)
     }
 
     /** Forget everything. */
     fun clearAll() {
         byDevice.value = emptyMap()
+        store?.save(emptyMap())
     }
 
     companion object {

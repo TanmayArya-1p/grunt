@@ -1,0 +1,75 @@
+<p>
+grunt turns your phone into a hardware security key for your laptop. Your
+passkeys stay on the phone, in its secure hardware, and never leave it.
+</p>
+
+<p>
+Your laptop gets a virtual FIDO2 device. Sites, SSH and <tt>sudo</tt> see an
+ordinary security key. The private keys are on the phone, in the Android
+Keystore, backed by the phone's TEE. A signature happens on the phone, after
+you approve it, and the key material is never copied off the device.
+</p>
+
+<p>
+This app is the <b>phone half</b>. The other half is a small daemon you run on
+your Linux laptop, which presents the virtual security key and forwards requests
+to this app over a network you control.
+</p>
+
+<h3>What it does</h3>
+
+<ul>
+<li>Stores passkeys and FIDO2 credentials in the phone's hardware-backed
+Keystore.</li>
+<li>Shows you every request before it is signed: which site, and whether the
+key is hardware-bound.</li>
+<li>Works for websites (WebAuthn), for SSH keys, and for <tt>sudo</tt>.</li>
+<li>Approves by fingerprint, by shaking the phone, or automatically. Your
+choice, in Settings.</li>
+</ul>
+
+<h3>Why a phone</h3>
+
+<p>
+A hardware key you carry is only useful if you are carrying it. You already
+carry the phone. Unlike a USB key, it has a screen, so an approval can show you
+exactly what is being signed rather than relying on a blink pattern.
+</p>
+
+<h3>What it does not do</h3>
+
+<ul>
+<li>No account. There is nothing to sign up for and no server of ours
+involved.</li>
+<li>No analytics, no tracking, no advertisements, no crash reporting.</li>
+<li>No Google Play Services, no Firebase.</li>
+<li>The app makes no network connections of its own. It listens, and your
+laptop connects to it.</li>
+</ul>
+
+<h3>Setup</h3>
+
+<p>
+Install this app, then set up the daemon on your laptop. The app shows the
+address to point the daemon at, on the Devices screen. The repository README
+has the one-line installer.
+</p>
+
+<h3>Honest limitations</h3>
+
+<ul>
+<li>The connection between laptop and phone is plaintext gRPC. It is meant to
+run inside a VPN such as WireGuard or Tailscale, so the traffic is encrypted on
+the wire by that layer rather than by grunt. Mutual TLS is planned.</li>
+<li>Shake approval cannot be hardware-bound: the Keystore only accepts a
+biometric authorisation, so a key that required one could never be used in that
+mode. Fingerprint mode is the strong one, and the app says so where it
+matters.</li>
+<li>Your phone's battery is now part of your login path. Approval falls back to
+your password for <tt>sudo</tt>, and the fallbacks are documented.</li>
+</ul>
+
+<p>
+Source, the laptop daemon, and the full design notes:
+<tt>https://github.com/TanmayArya-1p/grunt</tt>
+</p>

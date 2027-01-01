@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import dev.grunt.gruntd.data.ConnectionChecker
 import dev.grunt.gruntd.data.ConnectionEvent
 import dev.grunt.gruntd.data.ConnectionLog
+import dev.grunt.gruntd.data.ConnectionLogStore
 import dev.grunt.gruntd.data.Reachability
 import dev.grunt.gruntd.data.Device
 import dev.grunt.gruntd.data.SettingsStore
@@ -55,8 +56,15 @@ class GruntViewModel(app: Application) : AndroidViewModel(app) {
      */
     val serverStatus: StateFlow<String> = AuthenticatorService.status
 
-    /** Per-device connection history. In memory only; see [ConnectionLog]. */
-    val connectionLog = ConnectionLog()
+    /**
+     * Per-device connection history, persisted across restarts.
+     *
+     * The comment here used to say "in memory only". It now survives a restart
+     * because the moment you most need it is right after a failed login, which
+     * is exactly when the app gets force-stopped. See [ConnectionLog] for why
+     * that is not the same thing as an audit trail.
+     */
+    val connectionLog = ConnectionLog(ConnectionLogStore(app))
 
     /**
      * Which device's log is open.

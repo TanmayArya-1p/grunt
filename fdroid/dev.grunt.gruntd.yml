@@ -1,0 +1,71 @@
+# F-Droid metadata for the grunt phone app.
+#
+# This file describes the ANDROID APP only (`gruntd/`). The laptop daemon is a
+# separate AGPL-3.0 program and is not part of this submission; see
+# LICENSING.md for the split.
+#
+# Schema: https://f-droid.org/docs/Build_Metadata_Reference/
+# Validated with: fdroid lint dev.grunt.gruntd
+
+Categories:
+  - Security
+  - Password & 2FA
+
+# The app has no copyleft dependency: its whole tree is AndroidX and gRPC, all
+# Apache-2.0. The daemon's AGPL-3.0 comes from soft-fido2-transport, which the
+# app does not link.
+License: MIT
+
+AuthorName: Tanmay Arya
+
+SourceCode: https://github.com/TanmayArya-1p/grunt
+IssueTracker: https://github.com/TanmayArya-1p/grunt/issues
+
+RepoType: git
+Repo: https://github.com/TanmayArya-1p/grunt.git
+
+Builds:
+  - versionName: 0.1.0
+    versionCode: 1
+    commit: v0.1.0
+    # The Gradle project root is the app module's parent, not the repository
+    # root, because the daemon lives alongside it.
+    subdir: gruntd
+    gradle:
+      - yes
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+
+CurrentVersion: 0.1.0
+CurrentVersionCode: 1
+
+MaintainerNotes: |-
+  Split repository: `gruntd/` is this Android app (MIT); `grunt/` is the Linux
+  daemon (AGPL-3.0, because it links soft-fido2-transport). Only the app is
+  submitted here. The app contains no daemon code.
+
+  No anti-features apply, and the reasoning is worth stating because the design
+  invites the question:
+
+  - Not NonFreeNet / TetheredNet. The app talks to a daemon that the user runs
+    on their own machine. The address is fully configurable on the Devices
+    screen, so there is no dependency on any particular service, proprietary or
+    otherwise. Tailscale is only how the two ends reach each other, and any
+    WireGuard mesh, or a LAN, works equally well.
+  - Not Tracking. No analytics, no crash reporting, no ads, no Firebase, no
+    Google Play Services, no network calls to anything except the user's own
+    daemon.
+  - Not KnownVuln as far as we can tell, but this is scanner-determined and we
+    have not been able to run F-Droid's SUSS scan locally.
+
+  PLAINTEXT TRAFFIC: the app speaks plaintext gRPC (HTTP/2 without TLS). This is
+  visible to F-Droid's `check apk` job as a manifest/major finding. The
+  reasoning: the transport is expected to run inside a WireGuard tunnel, so TLS
+  would be a second layer over an already-encrypted link, and the app is the
+  server side, so `usesCleartextTraffic` does not even apply to it (that flag
+  governs outgoing client requests, and the app makes none). The daemon is what
+  dials, and it is a desktop program outside this submission. mTLS is on the
+  roadmap but is not a precondition for the app being useful.
+
+  The app is developed in public at the SourceCode URL.

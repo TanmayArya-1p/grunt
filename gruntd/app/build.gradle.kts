@@ -9,11 +9,24 @@ android {
     namespace = "dev.grunt.gruntd"
     compileSdk = 35
 
+    // Pinned rather than left to the AGP default.
+    //
+    // Two reasons. A pinned build-tools version is what makes a build
+    // reproducible, because the tools are what emit the XML and PNG inside the
+    // APK. And F-Droid builds in a fixed image with a fixed set of build-tools
+    // available, so an unpinned version can resolve differently there than it
+    // does here, which is the class of difference that shows up as a mysterious
+    // build failure on their infrastructure and not on mine.
+    buildToolsVersion = "35.0.0"
+
     defaultConfig {
         applicationId = "dev.grunt.gruntd"
         // API 30 is the floor for reliable Keystore + biometric per-use auth.
         minSdk = 30
         targetSdk = 35
+        // Literals, not computed. F-Droid's update checker scrapes these from
+        // the build file with a regex; a value derived at build time is
+        // invisible to it and silently disables auto-updates.
         versionCode = 1
         versionName = "0.1.0"
 
