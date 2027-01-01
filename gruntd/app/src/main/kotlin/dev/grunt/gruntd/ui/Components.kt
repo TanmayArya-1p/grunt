@@ -204,11 +204,35 @@ fun Pill(
         Text(
             text,
             color = color,
-            fontSize = 17.sp,
+            fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
+            letterSpacing = 0.2.sp,
             modifier = Modifier.padding(horizontal = t.s2, vertical = 3.dp),
         )
     }
+}
+
+/**
+ * A pill tag and its colour, from an approval outcome.
+ *
+ * Shared rather than written at each call site: the mapping appeared verbatim in
+ * two screens, which is how the two came to disagree about what "denied" looked
+ * like. There is one severity language in this app and this is it.
+ *
+ * Cached is amber rather than green even though nothing failed, because it means
+ * a signature was released without a fresh gesture, which is the thing a user
+ * most needs to notice in a log.
+ */
+@Composable
+fun outcomePill(entry: GruntViewModel.LogEntry): Pair<String, Color> {
+    val t = LocalGruntTokens.current
+    val label = if (entry.cached) "Cached" else entry.outcome.replaceFirstChar { it.uppercase() }
+    val colour = when {
+        !entry.cached && entry.outcome == "approved" -> t.ok
+        entry.cached -> t.warn
+        else -> t.danger
+    }
+    return label to colour
 }
 
 /**

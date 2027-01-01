@@ -192,14 +192,8 @@ fun DeviceLogScreen(
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f),
                     )
-                    Pill(
-                        if (entry.cached) "Cached" else entry.outcome.replaceFirstChar { it.uppercase() },
-                        when {
-                            !entry.cached && entry.outcome == "approved" -> t.ok
-                            entry.cached -> t.warn
-                            else -> t.danger
-                        },
-                    )
+                    val (label, colour) = outcomePill(entry)
+                    Pill(label, colour)
                 }
                 Rule()
             }

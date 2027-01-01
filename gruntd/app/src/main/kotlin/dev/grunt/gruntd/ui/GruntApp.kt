@@ -155,7 +155,7 @@ fun GruntApp(
 
     Scaffold(
         containerColor = t.bg,
-        topBar = { Header(status = serverStatus) },
+        topBar = { Header(status = serverStatus, mode = approvalMode) },
         bottomBar = {
             Navigation(
                 current = if (screen == Screen.DEVICE_LOG) Screen.DEVICES else screen,
@@ -177,9 +177,11 @@ fun GruntApp(
                 .fillMaxSize()
                 .padding(inner),
         ) {
-            // No warning banner here. The mode is a deliberate choice made in
-            // Settings, and repeating the caveat on every screen turned the app
-            // into a nag. Settings states it once, where it is actionable.
+            // The approval mode is stated once, in the header, where it is
+            // always visible. It deliberately does not appear as a banner on
+            // every tab: the header is the device-identity block, and mode is
+            // part of the device's identity, so it belongs there rather than
+            // repeated as a warning.
             if (screen == Screen.DEVICE_LOG) {
                 val device = vm.logDevice()
                 // Writing state during composition is the classic source of a
@@ -257,7 +259,7 @@ private val TOP_LEVEL_TABS = listOf(
  * away from the content.
  */
 @Composable
-private fun Header(status: String) {
+private fun Header(status: String, mode: ApprovalMode) {
     val t = LocalGruntTokens.current
     Column(
         Modifier
@@ -278,20 +280,74 @@ private fun Header(status: String) {
                 painter = painterResource(R.drawable.ic_mascot_mark),
                 contentDescription = null,
                 tint = Color.Unspecified,
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(32.dp),
             )
             Spacer(Modifier.width(t.s2))
             Text(
                 "grunt",
                 color = t.accent,
-                fontSize = 34.sp,
+                fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
             StatusDot(status)
         }
+
+        Spacer(Modifier.height(t.s2))
+
+        // The approval mode, in the header, on every screen.
+        //
+        // This was deliberately absent: the comment that used to live here said
+        // repeating the caveat "turned the app into a nag". That reasoning does
+        // not hold for this product. A YubiKey tells you nothing because its
+        // posture is fixed. Here the posture is a setting, and `None` means any
+        // process on the tailnet can obtain a signature. That is not a caveat
+        // about the app, it is the device's configuration, and a user should not
+        // have to scroll into Settings to find out which one is active.
+        //
+        // Amber, not red: it is a deliberate choice, not a fault. Red is
+        // reserved for things that are broken.
+        ModeLine(mode)
     }
     Rule()
+}
+
+/**
+ * The configured approval mode, as a single line.
+ *
+ * Colour alone would not carry this: the three semantic colours have almost
+ * identical luminance, so in grayscale they collapse to the same grey. The
+ * glyph is the second channel, which is what makes this readable in sunlight and
+ * for anyone who cannot separate the hues.
+ */
+@Composable
+private fun ModeLine(mode: ApprovalMode) {
+    val t = LocalGruntTokens.current
+    val colour = if (mode == ApprovalMode.BIOMETRIC) t.inkSoft else t.warn
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            when (mode) {
+                ApprovalMode.BIOMETRIC -> "\u25CF"  // filled
+                ApprovalMode.SHAKE -> "\u25D0"      // half
+                ApprovalMode.AUTO -> "\u25CB"       // hollow
+            },
+            color = colour,
+            fontSize = 11.sp,
+        )
+        Spacer(Modifier.width(t.s2))
+        Text(
+            // "None approvals" is not English, and the mode name alone does not
+            // say what it governs. This does, in three words.
+            when (mode) {
+                ApprovalMode.BIOMETRIC -> "asks for fingerprint"
+                ApprovalMode.SHAKE -> "asks for a shake"
+                ApprovalMode.AUTO -> "signs without asking"
+            },
+            color = colour,
+            fontSize = 14.sp,
+        )
+    }
 }
 
 /** Bottom navigation. Labels are always shown: there are only four. */
@@ -358,32 +414,42 @@ private fun androidx.compose.foundation.layout.RowScope.NavDestination(
  * "listening" is the only state that earns green. Everything else — starting,
  * stopped, failed — is amber or grey, because a user who sees green and then
  * gets no signature has been actively misled.
+ *
+ * The dot's *shape* carries the state as well as its colour. The semantic
+ * colours here have nearly identical luminance, so in grayscale — or for anyone
+ * who cannot separate the hues — three filled circles at different colours are
+ * three identical dots. Filled, ring and cross stay distinct in any rendering.
  */
 @Composable
 private fun StatusDot(status: String) {
     val t = LocalGruntTokens.current
     val listening = status.startsWith("listening", ignoreCase = true)
     val failed = status.startsWith("failed", ignoreCase = true)
+    val starting = status.startsWith("starting", ignoreCase = true)
 
     val colour = when {
         listening -> t.ok
         failed -> t.danger
         else -> t.warn
     }
+    val glyph = when {
+        listening -> "\u25CF"   // filled: working
+        failed -> "\u2715"      // cross: broken
+        starting -> "\u25D4"    // partial: in progress
+        else -> "\u25CB"        // hollow: stopped
+    }
+    // `not started` and `starting…` are different states and were rendered
+    // identically. One is a fault to fix; the other is one to wait through.
     val label = when {
         listening -> "Listening"
         failed -> "Failed"
-        status == "not started" -> "Starting"
+        starting -> "Starting"
+        status == "not started" -> "Stopped"
         else -> status.take(20)
     }
 
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier
-                .size(9.dp)
-                .clip(RoundedCornerShape(5.dp))
-                .background(colour),
-        )
+        Text(glyph, color = colour, fontSize = 13.sp)
         Spacer(Modifier.width(t.s2))
         Text(
             label,
