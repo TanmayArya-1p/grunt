@@ -4,10 +4,10 @@
 
 # grunt
 
-**A passkey authenticator that lives on your phone.**
+**A passkey that lives on your phone, in its trusted hardware.**
 
-Your laptop gets a virtual security key. The private keys never leave the phone.
-A grunt does the work and stays put.
+Your laptop gets a virtual FIDO2 security key. The private keys are generated in
+the phone's TEE and never leave it. A grunt does the work and stays put.
 
 [![CI](https://github.com/TanmayArya-1p/grunt/actions/workflows/ci.yml/badge.svg)](https://github.com/TanmayArya-1p/grunt/actions/workflows/ci.yml)
 [![App: MIT](https://img.shields.io/badge/app-MIT-blue.svg)](LICENSE)
@@ -20,13 +20,44 @@ A grunt does the work and stays put.
 
 ## What this is
 
-Plug your phone in as your security key, without the USB cable.
+**A passkey that lives on your phone, in its trusted hardware.**
 
-`grunt` runs on your Linux laptop and presents a **virtual FIDO2 USB device**.
-`gruntd` runs on your Android phone and holds the actual private keys in the
-phone's secure hardware. Everything above the virtual device — your browser,
-`ssh`, PAM, `gpg`, LUKS — sees an ordinary security key and needs no patching.
-You approve each signature on the phone.
+Not a software key file on your laptop. Not a password manager's vault. The
+private keys are generated inside your phone's TEE (or StrongBox, on hardware
+that has one), and they never leave it. Every signature happens on the phone,
+after you approve it.
+
+Your laptop gets a **virtual FIDO2 USB device** in exchange. `grunt` runs on
+Linux and presents that device; `gruntd` runs on Android and holds the keys.
+Everything above the virtual device — your browser, `ssh`, PAM, `gpg`, LUKS —
+sees an ordinary security key and needs no patching.
+
+### Why that is the interesting part
+
+A passkey is only as good as the thing that holds its private key. If that is a
+file, it can be copied, and the copy is indistinguishable from the original.
+Binding the key to hardware is what makes a passkey a *credential* rather than a
+secret.
+
+Phones are the only hardware keys most people own, and they already have exactly
+the right parts: a secure element that will not export key material, and a
+biometric sensor the platform trusts. grunt is plumbing that connects the two to
+standards your laptop already speaks, instead of inventing a new one.
+
+Two consequences worth knowing:
+
+- **Approval is a hardware operation, not a prompt we drew.** In fingerprint
+  mode the key is created with `setUserAuthenticationRequired(true)`, so the
+  Keystore refuses to sign without a fresh biometric authorisation. A
+  compromised app cannot talk it round. The other modes are weaker, and the app
+  says so, in orange, on every screen.
+- **The phone has a screen, and the laptop cannot reach it.** That is the whole
+  reason to keep keys on a phone rather than a laptop, and the approval screen
+  is built around using it: the origin in full, whether the key is
+  hardware-bound, and a countdown.
+
+If you want the honest comparison with a YubiKey, including where this is
+weaker, see [below](#how-it-compares-to-a-yubikey).
 
 ```
 ┌──────────────────────────┐              ┌─────────────────────────┐
