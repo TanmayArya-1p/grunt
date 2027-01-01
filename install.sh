@@ -282,12 +282,17 @@ elif [[ -z "$SUDO" ]]; then
   info "run this when you have root:"
   info "  sudo $SETUP_UDEV"
 else
-  # `|| true` is deliberate. A privileged failure must not abort the script:
-  # ungated by `set -e`, it silently truncated the install and skipped
-  # everything after it, including the entire sudo configuration and the
-  # summary the user reads. An install that stops half way without saying so is
-  # worse than one that fails outright.
-  if $SUDO "$SETUP_UDEV" ${GRUNT_UIDEV_USER:+--user "$GRUNT_UIDEV_USER"}; then
+  # An array rather than `${VAR:+--user "$VAR"}`, which relies on word splitting
+  # to produce two arguments from one expansion. That works by accident and
+  # breaks the moment the value contains a space or is set but empty.
+  udev_args=()
+  [[ -n "${GRUNT_UIDEV_USER:-}" ]] && udev_args=(--user "$GRUNT_UIDEV_USER")
+
+  # A privileged failure must not abort the script. Ungated by `set -e`, it
+  # silently truncated the install and skipped everything after it, including
+  # the entire sudo configuration and the summary the user reads. An install
+  # that stops half way without saying so is worse than one that fails outright.
+  if $SUDO "$SETUP_UDEV" "${udev_args[@]+"${udev_args[@]}"}"; then
     NEEDS_RELOGIN=true
   else
     warn "could not grant /dev/uhid access; the daemon will not be able to"
