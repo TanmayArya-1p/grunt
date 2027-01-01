@@ -118,6 +118,7 @@ jobs:
           bash -n install.sh
           bash -n setup-udev.sh
           bash -n setup-pam-u2f.sh
+          bash -n probe-discovery.sh
           bash -n gruntd/verify-kotlin.sh
 
       - name: ShellCheck
@@ -125,4 +126,4 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
           # SC1091: the rustup env file is sourced dynamically and shellcheck
           # cannot follow it. Everything else is enforced.
-          shellcheck --exclude=SC1091 install.sh setup-udev.sh setup-pam-u2f.sh
+          shellcheck --exclude=SC1091 install.sh setup-udev.sh setup-pam-u2f.sh probe-discovery.sh

@@ -1,6 +1,32 @@
 # Architecture: U2F support and sudo authentication
 
-Status: **plan, not built.**
+Status: **built, except the PAM configuration** — see "What was built" below.
+
+## What was built
+
+| Item | State |
+| --- | --- |
+| CTAPHID INIT caps byte pinned | Done, `grunt/tests/ctaphid_contract.rs`, mutation-checked |
+| Protocol tagged on the wire | Done, `Protocol` enum in `proto/grunt.proto`, `Frame.protocol` |
+| CTAP1 refused with `0x6D00` | Done, `AuthenticatorDispatcher` on the phone |
+| Fast failure for an unreachable phone | Done, 1 s connect budget, `GrpcPhone::reachable()` |
+| Honest approval screen for `pam://` | Done, `RelyingParty` classifies the identifier |
+| PAM setup script | Written, `setup-pam-u2f.sh`, shellcheck clean |
+| PAM configuration applied | **Not applied.** `libpam-u2f` is not installed here |
+
+Decisions taken on the two open questions, since they were blocking:
+
+- **Per-host appId: pinned to `pam://grunt`.** The default makes credentials
+  per-host, so renaming the laptop silently invalidates them at a `sudo` prompt.
+  The tradeoff table is in `docs/PAM-SUDO.md`. `GRUNT_PAM_APPID=hostname`
+  restores the default.
+- **Unreachable timeout: 1 second.** PAM falls through to a password in about a
+  second, which is a visible pause rather than a hung terminal. Tests pin it as
+  short enough to fall through and an order of magnitude below the transaction
+  budget.
+
+The PAM side is documented in `docs/PAM-SUDO.md`, including the lockout rules
+and how to recover.
 
 ## The headline: no CTAP1 code is needed
 
