@@ -125,6 +125,24 @@ confirm() {
 SUDO=""
 if [[ $EUID -ne 0 ]] && command -v sudo >/dev/null 2>&1; then
   SUDO="sudo"
+
+  # Probe whether sudo can run without a prompt, so a non-interactive run fails
+  # fast instead of hanging.
+  #
+  # `sudo` with no TTY does not fail: it blocks trying to read a password from a
+  # terminal that is not there. In a CI job, a `curl | bash` from a script, or
+  # any unattended run, that is an indefinite hang with no output explaining why.
+  # `-n` answers the question directly: can we escalate without being asked?
+  #
+  # If it cannot, that is not fatal: the unprivileged work still installs, and
+  # each privileged step reports what to run by hand. But we say so once here
+  # rather than letting five separate sudo failures scroll past.
+  if ! sudo -n true 2>/dev/null; then
+    warn "sudo would need a password, which this script cannot prompt for"
+    warn "reliably. Privileged steps will be skipped and printed for you to"
+    warn "run by hand; re-run as root to do them automatically."
+    SUDO=""
+  fi
 fi
 
 # ----------------------------------------------------------------- uninstall

@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.grunt.gruntd.CredentialsState
 import dev.grunt.gruntd.StoredCredential
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -47,7 +48,7 @@ import java.util.Locale
 @Composable
 fun CredentialsScreen(
     credentials: List<StoredCredential>,
-    loading: Boolean,
+    state: CredentialsState,
     onDelete: (StoredCredential) -> Unit,
 ) {
     val t = LocalGruntTokens.current
@@ -73,8 +74,8 @@ fun CredentialsScreen(
             VSpace(2)
         }
 
-        when {
-            loading -> item {
+        when (state) {
+            is CredentialsState.Loading -> item {
                 // A shape, not the word "Loading…". Mono makes a bare word look
                 // like a stuck terminal, and skeleton rows stop the layout
                 // jumping when the real content arrives.
@@ -84,32 +85,80 @@ fun CredentialsScreen(
                 }
             }
 
-            credentials.isEmpty() -> item {
+            // The store is there but cannot be decrypted. Every passkey on this
+            // phone is gone, and saying "no passkeys yet" would be a lie: it
+            // would read as a fresh install, and the user would find out only
+            // when a site refuses them.
+            is CredentialsState.Unreadable -> item {
+                VSpace(2)
+                Notice(state.reason, color = t.danger)
                 VSpace(3)
                 Text(
-                    "No passkeys yet.",
-                    color = t.ink,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                VSpace(2)
-                Text(
-                    "Register one from a site on a laptop that can reach this " +
-                        "phone. The site will ask the phone to create it.",
+                    "The passkeys stored here cannot be recovered. Register " +
+                        "again on each site that needs one, using its " +
+                        "\"add a security key\" or \"add a passkey\" option.",
                     color = t.inkSoft,
                     fontSize = 15.sp,
                     lineHeight = 21.sp,
                 )
             }
 
-            else -> items(credentials, key = { hex(it.credentialId) }) { credential ->
-                val id = hex(credential.credentialId)
-                CredentialRow(
-                    credential = credential,
-                    expanded = expandedId == id,
-                    onToggleExpand = { expandedId = if (expandedId == id) null else id },
-                    onDelete = { pendingDelete = credential },
+            is CredentialsState.Failed -> item {
+                VSpace(2)
+                Notice(
+                    "Your passkeys could not be read.",
+                    color = t.danger,
                 )
+                VSpace(3)
+                Text(
+                    state.reason,
+                    color = t.muted,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                )
+                VSpace(3)
+                Text(
+                    "This is a read failure, not necessarily a loss. Restart " +
+                        "the app to try again.",
+                    color = t.inkSoft,
+                    fontSize = 15.sp,
+                    lineHeight = 21.sp,
+                )
+            }
+
+            is CredentialsState.Loaded -> {
+                if (state.credentials.isEmpty()) {
+                    item {
+                        VSpace(3)
+                        Text(
+                            "No passkeys yet.",
+                            color = t.ink,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        VSpace(2)
+                        Text(
+                            "Register one from a site on a laptop that can " +
+                                "reach this phone. The site will ask the phone " +
+                                "to create it.",
+                            color = t.inkSoft,
+                            fontSize = 15.sp,
+                            lineHeight = 21.sp,
+                        )
+                    }
+                } else {
+                    items(state.credentials, key = { hex(it.credentialId) }) { credential ->
+                        val id = hex(credential.credentialId)
+                        CredentialRow(
+                            credential = credential,
+                            expanded = expandedId == id,
+                            onToggleExpand = {
+                                expandedId = if (expandedId == id) null else id
+                            },
+                            onDelete = { pendingDelete = credential },
+                        )
+                    }
+                }
             }
         }
     }

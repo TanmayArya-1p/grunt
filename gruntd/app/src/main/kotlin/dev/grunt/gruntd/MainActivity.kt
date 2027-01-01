@@ -100,8 +100,9 @@ class MainActivity : FragmentActivity() {
             val themeMode by vm.settings.themeMode.collectAsState()
             val serverEnabled by vm.settings.serverEnabled.collectAsState()
 
-            var credentials by remember { mutableStateOf<List<StoredCredential>>(emptyList()) }
-            var loading by remember { mutableStateOf(true) }
+            var credentialsState by remember {
+                mutableStateOf<CredentialsState>(CredentialsState.Loading)
+            }
             var reloadToken by remember { mutableStateOf(0) }
 
             val onboarded by vm.settings.onboarded.collectAsState()
@@ -115,9 +116,8 @@ class MainActivity : FragmentActivity() {
             // Reload whenever the list might have changed: on first composition
             // and after a delete.
             LaunchedEffect(reloadToken) {
-                loading = true
-                credentials = withContext(Dispatchers.IO) { loadCredentials() }
-                loading = false
+                credentialsState = CredentialsState.Loading
+                credentialsState = withContext(Dispatchers.IO) { loadCredentials() }
             }
 
             GruntTheme(mode = ThemeMode.fromName(themeMode)) {
@@ -129,8 +129,8 @@ class MainActivity : FragmentActivity() {
 
                 GruntApp(
                     vm = vm,
-                    credentials = credentials,
-                    credentialsLoading = loading,
+                    credentials = credentialsState.items,
+                    credentialsState = credentialsState,
                     biometricStatus = BiometricSupport.describe(this),
                     tailnetAddress = AuthenticatorService.tailnetAddress(),
                     serverStatus = AuthenticatorService.lastStatus,
@@ -228,18 +228,29 @@ class MainActivity : FragmentActivity() {
      * entry was invalidated, and the app should still open so the user can see
      * what happened and reset.
      */
-    private fun loadCredentials(): List<StoredCredential> = try {
+    /**
+     * Read the credential store, preserving *why* it failed.
+     *
+     * Returning an empty list for every failure made total key loss render as a
+     * fresh install. [CredentialsState] exists so the two are distinguishable.
+     */
+    private fun loadCredentials(): CredentialsState = try {
         val store = EncryptedFileCredentialStore(
             file = File(filesDir, CREDENTIALS_FILE),
             cipher = AesGcmPayloadCipher { KeystoreFileKey.provide() },
         )
-        store.all()
+        CredentialsState.Loaded(store.all())
     } catch (e: TamperedFileException) {
+        // The file is there and the tag did not verify, or the Keystore key that
+        // wraps it is gone. Either way the contents are unrecoverable.
         Log.e(TAG, "the credential file could not be decrypted", e)
-        emptyList()
+        CredentialsState.Unreadable(
+            "The encryption key for your passkeys is no longer available. " +
+                "This happens after a device PIN change or a reset.",
+        )
     } catch (e: Throwable) {
         Log.e(TAG, "could not read credentials", e)
-        emptyList()
+        CredentialsState.Failed(e.message ?: e::class.java.simpleName)
     }
 
     /** Delete one credential, key included. */

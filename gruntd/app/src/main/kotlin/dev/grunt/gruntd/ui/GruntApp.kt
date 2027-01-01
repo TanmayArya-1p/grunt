@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.grunt.gruntd.ApprovalMode
+import dev.grunt.gruntd.CredentialsState
 import dev.grunt.gruntd.AuthenticatorService
 import dev.grunt.gruntd.StoredCredential
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -69,7 +70,15 @@ import kotlinx.coroutines.launch
 fun GruntApp(
     vm: GruntViewModel,
     credentials: List<StoredCredential>,
-    credentialsLoading: Boolean,
+    /**
+     * The full load outcome, not just the list.
+     *
+     * Passed alongside [credentials] rather than replacing it because most
+     * screens only need the items. The credential screen needs to know whether
+     * "empty" means "nothing registered" or "could not be decrypted", which are
+     * very different things to tell someone.
+     */
+    credentialsState: CredentialsState,
     biometricStatus: String,
     tailnetAddress: String?,
     serverStatus: String,
@@ -225,7 +234,7 @@ fun GruntApp(
                         )
                         Screen.CREDENTIALS -> CredentialsScreen(
                             credentials = credentials,
-                            loading = credentialsLoading,
+                            state = credentialsState,
                             onDelete = onDeleteCredential,
                         )
                         Screen.SETTINGS -> SettingsScreen(
