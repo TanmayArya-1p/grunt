@@ -52,7 +52,7 @@ else.
 
 Learned the hard way: an F-Droid submission was prepared after reading
 `f-droid.org`'s inclusion policy, build metadata reference and anti-features
-list, without ever opening `fdroiddata`'s `CONTRIBUTING.md` — despite cloning
+list, without ever opening `fdroiddata`'s `CONTRIBUTING.md`, despite cloning
 that repository twice. Its first section tells first-time contributors to open
 an RFP issue before a merge request, and it says CI runs on the fork rather than
 upstream. Both were missed, and the research looked thorough while being about

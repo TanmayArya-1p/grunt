@@ -11,7 +11,7 @@ into a new issue at https://gitlab.com/fdroid/rfp/issues/new.
 ## Title
 
 ```
-me.onetincan.grunt — a passkey authenticator that keeps the keys on your phone
+me.onetincan.grunt: a passkey authenticator that keeps the keys on your phone
 ```
 
 ## Body
